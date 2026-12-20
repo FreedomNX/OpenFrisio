@@ -19,6 +19,10 @@ void App::begin() {
   initMqtt();
   initPortal();
   initOta();
+  // Redémarrage volontaire : fermer la session MQTT pour que sa dernière volonté
+  // ne repasse pas les entités en « offline » après la reconnexion.
+  _portal->onBeforeRestart([this]() { _mqtt.shutdown(); });
+  _ota.onBeforeRestart([this]() { _mqtt.shutdown(); });
 
   xTaskCreatePinnedToCore(wifiTaskEntry, "wifi", 6144, this, 1, &_wifiTask, ARDUINO_RUNNING_CORE);
 

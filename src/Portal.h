@@ -1,5 +1,7 @@
 #pragma once
 #include <Arduino.h>
+#include <atomic>
+#include <functional>
 #include <WebServer.h>
 #include <Preferences.h>
 #include "Config.h"
@@ -21,6 +23,8 @@ public:
   void begin(bool startApFallbackIfNoWifi = false);
   void startAp();
   void loop();
+  // Appelé dans la boucle principale juste avant un redémarrage demandé par le portail.
+  void onBeforeRestart(std::function<void()> callback) { _beforeRestart = std::move(callback); }
 
 private:
   WebServer _srv;
@@ -90,6 +94,11 @@ private:
                        void (Portal::*uploadHandler)() = nullptr);
   bool requireDeveloperMode();
   bool scheduleReboot(uint32_t delayMs = 800);
+  // Redémarrage : la tâche « rebooter » lève _restartDue, la boucle principale
+  // appelle _beforeRestart puis redémarre.
+  std::function<void()> _beforeRestart;
+  std::atomic<bool> _restartDue{false};
+  uint32_t _rebootDelayMs = 0;
   bool hexStringToBufferRaw(const String& hex, uint8_t* buffer, size_t maxLen, size_t& outLen);
 
   // AP

@@ -420,6 +420,12 @@ void Portal::begin(bool startApFallbackIfNoWifi) {
 }
 
 void Portal::loop() {
+  if (_restartDue) {
+    // Même tâche que MQTT : la session peut être fermée sans accès concurrent.
+    if (_beforeRestart) _beforeRestart();
+    delay(100);  // laisser partir le DISCONNECT
+    ESP.restart();
+  }
   _srv.handleClient();
 }
 
@@ -1991,12 +1997,18 @@ void Portal::handleRecupNetworkId() {
 
 bool Portal::scheduleReboot(uint32_t delayMs) {
   _frisquetManager.radio().suspend(FrisquetRadio::Pause::Reboot, true);
+  _rebootDelayMs = delayMs;
   const auto result = xTaskCreatePinnedToCore([](void* d){
-    uint32_t ms = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(d));
-    vTaskDelay(ms / portTICK_PERIOD_MS);
+    // La boucle principale ferme MQTT puis redémarre (Portal::loop). Filet si
+    // elle reste bloquée par des échanges radio : redémarrage sans attendre.
+    constexpr uint32_t cleanRestartTimeoutMs = 3000;
+    Portal* portal = static_cast<Portal*>(d);
+    vTaskDelay(portal->_rebootDelayMs / portTICK_PERIOD_MS);
+    portal->_restartDue = true;
+    vTaskDelay(cleanRestartTimeoutMs / portTICK_PERIOD_MS);
     ESP.restart();
     vTaskDelete(NULL);
-  }, "rebooter", 2048, reinterpret_cast<void*>(static_cast<uintptr_t>(delayMs)), 1, nullptr, ARDUINO_RUNNING_CORE);
+  }, "rebooter", 2048, this, 1, nullptr, ARDUINO_RUNNING_CORE);
   if (result != pdPASS) {
     _frisquetManager.radio().suspend(FrisquetRadio::Pause::Reboot, false);
     error("[PORTAIL] Impossible de créer la tâche de redémarrage");

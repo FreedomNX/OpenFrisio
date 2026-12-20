@@ -125,6 +125,16 @@ public:
     return publishRaw(d.availabilityTopic.full, online ? d.payloadAvailable : d.payloadNotAvailable, 1, true);
   }
 
+  // Arrêt volontaire (redémarrage, OTA) : annoncer « offline » puis fermer la
+  // session par un DISCONNECT. Le broker abandonne alors la dernière volonté :
+  // une session laissée ouverte ne publie plus « offline » après le « online »
+  // de la session suivante, même si l'identifiant client a changé entre-temps.
+  void shutdown() {
+    if (!_mqtt.connected()) return;
+    for (auto i : _devices) publishAvailability(*i.second, false);
+    _mqtt.disconnect();
+  }
+
   bool publishAvailability(const MqttEntity& e, bool online) {
     return publishRaw(e.availabilityTopic.full, online ? e.payloadAvailable : e.payloadNotAvailable,
                       e.availabilityTopic.qos, e.availabilityTopic.retain);
