@@ -464,13 +464,51 @@ void verifierProfilPac() {
         assert(!banc.chaudiere.setModeECS(String("Eco Horaires")) && !banc.chaudiere.setModeECS(String("Eco+ Horaires")));
         assert(banc.chaudiere.setModeECS(String("Eco+")) && banc.chaudiere.getModeECS() == Chaudiere::ECOPLUS);
 
+        auto mot = [](size_t i, uint16_t v) { reception[i] = v >> 8; reception[i + 1] = v & 0xFF; };
+        auto lecturePac = [&](byte id, uint16_t adresse, byte octets, uint16_t dernierMot = 0, uint16_t mesure = 0) {
+            Trame demande = {0x84, 0x7E, 0xAC, id, 1, 3, byte(adresse >> 8), byte(adresse), 0, 0x1C};
+            reception = {0x7E, 0x84, 0xAC, id, 0x81, 3, octets};
+            reception.resize(7 + octets, 0);
+            if (octets == 56) mot(7 + 2 * 27, dernierMot);
+            if (adresse == 0x7B70 && octets >= 26) {
+                reception[7] = 0x03; // compresseur et circulateur
+                mot(7 + 2 * (0x7B75 - 0x7B70), mesure);
+                mot(7 + 2 * (0x7B7C - 0x7B70), 0xFFEB); // −2,1 °C
+            }
+            if (adresse == 0x7AA8) mot(7 + 2 * (0x7AB2 - 0x7AA8), mesure);
+            return banc.connect.onReceive(demande.data(), demande.size());
+        };
+        assert(!lecturePac(0x53, 0x7B70, 40));
+        auto& pac = banc.chaudiere.pac();
+        bool compresseur = true;
+        assert(!pac.etatCompresseur(compresseur) && isnan(pac.temperatureTampon()));
+        assert(!publications.count("frisquet/pac/pacCompresseur"));
+        assert(!publications.count("frisquet/pac/pacTemperatureSortieCondenseur"));
+        // Les blocs étendus seuls alimentent les deux entités communes, sans émission radio.
+        const auto txAvant = emissions.size();
+        assert(lecturePac(0x4D, 0x7B70, 56, 0, 0x0159));
+        assert(banc.z1.getTemperatureDepart() == 34.5f);
+        assert(publications.at("frisquet/z1/temperatureDepart") == "34.50");
+        assert(lecturePac(0x4E, 0x7B8C, 56, 0x005B));
+        assert(banc.chaudiere.getTemperatureExterieure() == 9.1f);
+        assert(publications.at("frisquet/sondeExterieure/temperatureExterieure") == "9.10");
+        assert(lecturePac(0x4F, 0x7B8C, 56, 0x04F6));
+        assert(banc.chaudiere.getTemperatureExterieure() == 9.1f);
+        assert(isnan(banc.chaudiere.getPression()));
+        assert(lecturePac(0x50, 0x7AA8, 56, 89, 0x1C00));
+        assert(std::fabs(banc.chaudiere.getPression() - 1.4f) < 1e-4f);
+        assert(lecturePac(0x5B, 0x7B8C, 56, 110));
+        assert(banc.chaudiere.getTemperatureExterieure() == 8.9f);
+        assert(emissions.size() == txAvant);
+
+        const String sortieCondenseur = "frisquet/pac/pacTemperatureSortieCondenseur";
+        const unsigned publicationsCondenseur = nombrePublications.at(sortieCondenseur);
         // Informations 2 passives (0x7AC4) : ballon ECS, départs et pression gardés, départ de la PAC à part, le
         // reste ignoré.
         Trame requete = {0x84, 0x7E, 0xAC, 0x51, 1, 3, 0x7A, 0xC4, 0, 0x1C};
         reception.assign(7 + 56, 0);
         const Trame entete = {0x7E, 0x84, 0xAC, 0x51, 0x81, 3, 56};
         std::copy(entete.begin(), entete.end(), reception.begin());
-        auto mot = [](size_t i, uint16_t v) { reception[i] = v >> 8; reception[i + 1] = v & 0xFF; };
         mot(7, 525); mot(9, 315); mot(11, 235); mot(13, 0x04F6); mot(15, 0x04F6);
         mot(19, 900); mot(21, 20); mot(23, 30); mot(27, 0x1A00); mot(29, 0x4001);
         assert(banc.connect.onReceive(requete.data(), requete.size()));
@@ -478,38 +516,21 @@ void verifierProfilPac() {
         assert(isnan(banc.chaudiere.getTemperatureCDC()) && isnan(banc.chaudiere.getTemperatureFumees()));
         assert(isnan(banc.chaudiere.getPuissanceInstantaneeECS()) && std::fabs(banc.chaudiere.getPression() - 1.3f) < 1e-4f);
         assert(banc.chaudiere.getModeFonctionnementRaw() == 0xFFFF);
-        // Le départ de la PAC est publié depuis 0x7B7C, pas depuis ce bloc.
-        assert(!publications.count("frisquet/pac/pacTemperatureSortieCondenseur"));
+        // Le bloc Information ne republie pas la sortie condenseur déjà reçue en 0x7B7C.
+        assert(nombrePublications.at(sortieCondenseur) == publicationsCondenseur);
         assert(publications.at("frisquet/chaudiere/temperatureECS") == "52.50");
         assert(!publications.count("frisquet/chaudiere/pression") || publications.at("frisquet/chaudiere/pression") == "1.30");
         for (const char* id : ENTITES_GAZ) assert(!publications.count(String("frisquet/chaudiere/") + id));
 
-        // Réponse passive dont la taille ne correspond pas à la demande (réponse mal associée) : ignorée.
-        auto lecturePac = [&](byte id, uint16_t adresse, byte octets, uint16_t dernierMot = 0) {
-            Trame demande = {0x84, 0x7E, 0xAC, id, 1, 3, byte(adresse >> 8), byte(adresse), 0, 0x1C};
-            reception = {0x7E, 0x84, 0xAC, id, 0x81, 3, octets};
-            reception.resize(7 + octets, 0);
-            if (octets == 56) mot(7 + 2 * 27, dernierMot);
-            if (adresse == 0x7B70 && octets >= 26) {
-                reception[7] = 0x03;  // compresseur et circulateur
-                mot(7 + 2 * 12, 0xFFEB); // 0x7B7C : −2,1 °C
-            }
-            return banc.connect.onReceive(demande.data(), demande.size());
-        };
         assert(lecturePac(0x58, 0x7B8C, 56, 110));
-        assert(isnan(banc.chaudiere.getTemperatureExterieure()));
+        assert(banc.chaudiere.getTemperatureExterieure() == 8.9f);
         assert(lecturePac(0x59, 0x7AA8, 56, 89));
         assert(banc.chaudiere.getTemperatureExterieure() == 8.9f);
         assert(lecturePac(0x5A, 0x7AA8, 56, 0x04F6));
         assert(banc.chaudiere.getTemperatureExterieure() == 8.9f);
-        assert(!lecturePac(0x53, 0x7B70, 40));
-        auto& pac = banc.chaudiere.pac();
-        bool compresseur = true;
-        assert(!pac.etatCompresseur(compresseur) && isnan(pac.temperatureTampon()));
-        assert(!publications.count("frisquet/pac/pacCompresseur"));
-        assert(!publications.count("frisquet/pac/pacTemperatureSortieCondenseur"));
         // La bonne taille est décodée.
-        assert(lecturePac(0x54, 0x7B70, 56));
+        assert(lecturePac(0x54, 0x7B70, 56, 0, 0x0159));
+        assert(banc.z1.getTemperatureDepart() == 23.5f);
         assert(publications.at("frisquet/pac/pacCompresseur") == "ON");
         assert(publications.at("frisquet/pac/pacTemperatureSortieCondenseur") == "-2.1");
         // Broker redémarré sans persistance : à la reconnexion, toutes les valeurs connues sont republiées,
@@ -531,7 +552,7 @@ void verifierProfilPac() {
         publications.clear();
         assert(lecturePac(0x57, 0x7B8C, 56, 110));
         assert(publications.at("frisquet/pac/pacCompresseur") == "ON");
-        assert(banc.chaudiere.getTemperatureExterieure() == 8.9f);
+        assert(banc.chaudiere.getTemperatureExterieure() == 11.0f);
 
         // L'OLED et MQTT distinguent arrêt, absence de sonde et température négative.
         const byte etatArret[] = {0x02, 0x01};

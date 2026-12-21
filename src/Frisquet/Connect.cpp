@@ -510,7 +510,28 @@ bool Connect::handlePassiveReadResponse(uint16_t adresseMemoire, const byte* buf
     if (pac && length > prefixe && adresseMemoire >= 0x7B70 && adresseMemoire < 0x7BFC) {
         // En écoute, une réponse valide suffit si la version n'a pas été entendue.
         if (_boilerFirmware.known && !_boilerFirmware.extendedHeatPumpBlocks()) return false;
-        return applyPac(adresseMemoire, buff, length, buff[prefixe - 1] / 2);
+        const uint16_t mots = buff[prefixe - 1] / 2;
+        if (!applyPac(adresseMemoire, buff, length, mots)) return false;
+        const auto& mesures = _chaudiere.pac();
+        auto temperatureValide = [&mesures](uint16_t adresse, uint16_t& mot) {
+            return mesures.mot(adresse, mot) && mot != 0x04F6 && mot != 0x050A;
+        };
+        auto temperatureDeSecours = [&](uint16_t adresse, uint16_t adressePrincipale, uint16_t& mot) {
+            uint16_t principale;
+            return adresseMemoire <= adresse && adresse < adresseMemoire + mots
+                && !temperatureValide(adressePrincipale, principale) && temperatureValide(adresse, mot);
+        };
+        uint16_t mot;
+        if (temperatureDeSecours(0x7B75, 0x7AC6, mot)) {
+            getZone1().setTemperatureDepart(static_cast<int16_t>(mot) / 10.0f);
+            getZone1().publishMqtt();
+        }
+        // 0x7BA7 peut être non renseigné sur certaines installations.
+        if (temperatureDeSecours(0x7BA7, 0x7AC3, mot) && mot != 0) {
+            setTemperatureExterieure(static_cast<int16_t>(mot) / 10.0f);
+            publishMqtt();
+        }
+        return true;
     }
     if (adresseMemoire == 0xA02E) {
         if (!applyBoilerStatus(buff, length)) return false;
@@ -588,9 +609,18 @@ bool Connect::handlePassiveReadResponse(uint16_t adresseMemoire, const byte* buf
         if(exterieure != 129 && (!pac || (adresseMemoire == 0x7AA8 && exterieure != 127))) {
             setTemperatureExterieure(exterieure);
         }
-        // PAC : 0x7AA8, zone 1 vue par la PAC.
-        if (pac) _chaudiere.pac().appliquer(adresseMemoire, buff + prefixLength, resp.longueurDonnees / 2);
-        // Les mesures suivantes ne sont pas couvertes par cette lecture.
+        // 0x7AA8 contient une copie de la pression (0x7AB2).
+        if (pac) {
+            auto& mesures = _chaudiere.pac();
+            mesures.appliquer(adresseMemoire, buff + prefixLength, resp.longueurDonnees / 2);
+            uint16_t pressionPrincipale;
+            if (adresseMemoire == 0x7AA8
+                && (!mesures.mot(0x7ACE, pressionPrincipale) || static_cast<int16_t>(pressionPrincipale) <= 0)) {
+                const size_t offsetPression = prefixLength + 2 * (0x7AB2 - 0x7AA8);
+                const float pression = pression16(buff[offsetPression], buff[offsetPression + 1]).toFloat();
+                if (pression > 0) setPression(pression);
+            }
+        }
 
         _lastRecuperationTemperatures = millis();
         publishMqtt();
@@ -631,7 +661,10 @@ bool Connect::handlePassiveReadResponse(uint16_t adresseMemoire, const byte* buf
             || resp.longueurDonnees > length - prefixLength) return false;
 
         setTemperatureECS(resp.temperatureECS.toFloat());
-        getZone1().setTemperatureDepart(resp.temperatureDepartZ1.toFloat());
+        const float departZ1 = resp.temperatureDepartZ1.toFloat();
+        if (!pac || (departZ1 != 127 && departZ1 != 129)) {
+            getZone1().setTemperatureDepart(departZ1);
+        }
         getZone2().setTemperatureDepart(resp.temperatureDepartZ2.toFloat());
         getZone3().setTemperatureDepart(resp.temperatureDepartZ3.toFloat());
         if (pac) {

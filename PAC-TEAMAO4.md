@@ -81,7 +81,7 @@ Lue par le Connect actif (bloc Information `0x7ABA`) ; la box d'une PAC ne lit q
 | `7AAA` | départ radiateurs (= `7B75`) | t10 | `00EA` | 🟢 probable | |
 | `7AAB`–`7AAC` | sondes absentes | t10 | `04F6` | 🟢 probable | |
 | `7AAD` | = `7B7E` | t10 | `00AF` | 🟢 probable | |
-| `7AB2` | **pression d'eau du circuit**, codée comme sur chaudière (bar × 5120, par pas de 0,1 bar) : elle suit la température de l'eau, 1,2 bar vers 20 °C, 1,3 vers 23, 1,4 vers 35, 1,5 vers 42, 1,6 vers 48 °C (3 069 relevés du 03 au 06/12) ; l'écran de la PAC affichait 1,3 bar à l'arrêt le 30/11 et 1,4 à 1,5 bar en chauffe le 03/12. Piste donnée par le tableur des mainteneurs | /5120 | `1A00` = 1,30 bar | 🟢 probable | pression (par `7ACE`) |
+| `7AB2` | **pression d'eau du circuit**, codée comme sur chaudière (bar × 5120, par pas de 0,1 bar) : elle suit la température de l'eau, 1,2 bar vers 20 °C, 1,3 vers 23, 1,4 vers 35, 1,5 vers 42, 1,6 vers 48 °C (3 069 relevés du 03 au 06/12) ; l'écran de la PAC affichait 1,3 bar à l'arrêt le 30/11 et 1,4 à 1,5 bar en chauffe le 03/12. Piste donnée par le tableur des mainteneurs | /5120 | `1A00` = 1,30 bar | 🟢 probable | pression (secours en Connect passif) |
 | `7AB3` | **demande de chauffe Z1** = bit 6 (`0x4000`) ; octet bas : `01` hors ECS, `1F` pendant la chauffe du ballon (03/12 22:14-22:45), `1D` ensuite jusqu'à la fin du boost Max (00:14) : bits `0x1C` = mode ECS Max demandé ?, bit `0x02` = ballon en chauffe ? (sur chaudière, le même champ passe de `05` à `07` en chauffe ECS, d'après le tableur des mainteneurs) | bits | `4001` | 🟢 probable | `pacDemandeChauffeZ1` (Connect actif) |
 | `7ABA` | ambiante Z1 reçue du satellite | t10 | `00BF` = 19,1 | ✅ sûr | zone 1 |
 | `7ABB`–`7ABC` | ambiantes Z2, Z3 (pas de zone) | t10 | `04F6` | 🟢 probable | |
@@ -114,7 +114,7 @@ Lue par le Connect actif (bloc Information `0x7ABA`) ; la box d'une PAC ne lit q
 | `7B72` | ? | | `0080` | ⬜ non décodé | |
 | `7B73` | **mode ECS appliqué** : `E0` Max, `60` Eco, `40` Eco+, `00` Stop ; ~5 min après l'écriture de `A0FC` | b | `00E0` | ✅ sûr | `pacModeEcs` ; mode ECS en Connect passif |
 | `7B74` | **débit condenseur** (L/h) | entier | `03D2` = 978 | ✅ sûr | `pacDebitCondenseur` |
-| `7B75` | **départ vers les radiateurs** (la température de l'écran d'accueil de la PAC : 38,0 affiché 38 °C le 03/12 ; = `7AC6`) | t10 | `00EA` = 23,4 | ✅ sûr | départ Z1 (par `7AC6`) |
+| `7B75` | **départ vers les radiateurs** (la température de l'écran d'accueil de la PAC : 38,0 affiché 38 °C le 03/12 ; = `7AC6`) | t10 | `00EA` = 23,4 | ✅ sûr | départ Z1 (secours en Connect passif) |
 | `7B76` | ballon ECS bas (pas de sonde) | t10 | `04F6` | ✅ sûr | |
 | `7B77` | **consigne tampon** = loi d'eau, « Consigne T tampon » du menu Info (25,4 affiché 25 le 30/11 à 20:21) ; ≈ Tc + 1,46 × (Tc − T ext), Tc = consigne d'ambiance du mode en cours (03/12) ; 34,57 − 1,574 × T ext relevé le 01/12 à consigne fixe | t10 | `00E7` = 23,1 | ✅ sûr | `pacConsigneTampon` |
 | `7B78` | **« T tampon »** du menu Info de la PAC (41,4 affiché 41 le 03/12) ; eau chauffée par le condenseur | t10 | `00F6` | ✅ sûr | `pacTemperatureTampon` |
@@ -153,7 +153,7 @@ Lue par le Connect actif (bloc Information `0x7ABA`) ; la box d'une PAC ne lit q
 | `7BA3` | consigne d'eau (= `7B77`) | t10 | | 🟢 probable | |
 | `7BA4` | 19,8 °C | t10 | `00C6` | ⬜ non décodé | |
 | `7BA5` | consigne Z1 | t10 | `008C` | 🟢 probable | |
-| `7BA7` | Valeur extérieure observée sur la TEAMAO étudiée, adresse non renseignée sur certaines installations | t10 | `0059` = 8,9 | 🟢 probable | non utilisée ; l'extérieure est lue à `7AC3` |
+| `7BA7` | Valeur extérieure observée sur la TEAMAO étudiée, adresse non renseignée sur certaines installations | t10 | `0059` = 8,9 | 🟢 probable | extérieure en secours (Connect passif) ; `7AC3` reste prioritaire |
 
 ## 0x7BA8 – 0x7BBB : réglages et compteurs
 
