@@ -82,11 +82,13 @@
 
 ### Corrections
 
-- Après un redémarrage volontaire (enregistrement des paramètres, redémarrage
-  depuis le portail, mise à jour OTA), les entités Home Assistant ne restent plus
-  « indisponibles ». Le module publie « offline » et ferme sa session MQTT avant de
-  redémarrer : la dernière volonté de l'ancienne session ne peut plus arriver après
-  le « online » de la nouvelle, notamment quand l'identifiant client a changé.
+- Avant un redémarrage volontaire (enregistrement des paramètres, redémarrage
+  depuis le portail ou mise à jour OTA), le module publie « offline » puis ferme
+  sa session MQTT. Si le broker reçoit la déconnexion, il annule la dernière
+  volonté de cette session et évite ainsi de rendre les entités Home Assistant
+  indisponibles après la reconnexion, notamment si l'identifiant client a changé.
+  La fermeture est disponible dès que ce firmware est en service. Elle peut
+  être contournée par le redémarrage de secours si la boucle principale est bloquée.
 - Sur PAC, le Connect actif vérifie la version avant de lire les blocs
   `0x7B70`, `0x7B8C` et `0x7BA8`, validés sur les firmwares `36.xx`.
   Sur `30.xx`, le mode ECS reprend le format gaz à `0xA0FC` (`00A8` = Stop),
