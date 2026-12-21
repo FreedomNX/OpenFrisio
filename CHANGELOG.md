@@ -4,6 +4,7 @@
 
 ### Ajouts
 
+- Publication MQTT de `pacTemperatureSortieCondenseur` en °C (`0x7B7C`, sortie du condenseur).
 - Sur pompe à chaleur, en diagnostic : la commande du débit condenseur en %
   (`0x7B8B`) et le temps de réchauffage ECS en minutes (`0x7BB3`), deux valeurs du
   menu Info de la PAC retrouvées en mémoire. La carte `PAC-TEAMAO4.md` décrit aussi

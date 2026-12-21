@@ -29,6 +29,7 @@ const PompeAChaleur::Valeur VALEURS[] = {
     // chauffe » du bloc Information) ; 0x7B75 est le départ vers les radiateurs, publié par la zone 1 (0x7AC6).
     {"pacTemperatureTampon", "Température tampon", ADRESSE_TAMPON, D::Dixiemes, 0, "°C", "temperature", "measurement", false},
     {"pacConsigneTampon", "Consigne tampon", 0x7B77, D::Dixiemes, 0, "°C", "temperature", "measurement", false},
+    {"pacTemperatureSortieCondenseur", "Température sortie condenseur", 0x7B7C, D::Dixiemes, 0, "°C", "temperature", "measurement", false},
     // Retour d'eau du condenseur : avec le tampon et le débit, la chaleur intégrée suit le compteur 0x7B8E.
     {"pacTemperatureRetour", "Température retour PAC", 0x7B7D, D::Dixiemes, 0, "°C", "temperature", "measurement", false},
     // Débit × (tampon 0x7B78 − retour 0x7B7D) × 1,163 ; 0 compresseur arrêté.
