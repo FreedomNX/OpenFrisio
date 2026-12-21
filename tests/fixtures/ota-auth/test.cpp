@@ -1,4 +1,5 @@
 #include "radio-fixture.h"
+#include <atomic>
 void delay(uint32_t) {}
 void error(const char *, ...) {}
 #include "OTA.h"
@@ -69,6 +70,8 @@ struct Portal {
     bool authenticated = true;
     bool _httpUpdateActive = false;
     String _lastUpdateError;
+    std::atomic<bool> _restartDue{false};
+    uint32_t _rebootDelayMs = 0;
     bool isAuthenticated() { return authenticated; }
     bool requireAuthentication() {
         if (!authenticated) _srv.status = 401;
@@ -112,6 +115,18 @@ int main() {
         assert(app._radio.busy());
         app._radio.suspend(R::Pause::HttpOta, false);
         assert(!app._radio.busy());
+    }
+    // Seule une mise à jour réussie ferme les services avant le redémarrage.
+    {
+        ArduinoOTA = ArduinoOTAStub{};
+        App app;
+        app.initOta();
+        int closed = 0;
+        app._ota.onBeforeRestart([&closed]() { ++closed; });
+        ArduinoOTA.start(); ArduinoOTA.failure(OTA_RECEIVE_ERROR);
+        assert(closed == 0);
+        ArduinoOTA.start(); ArduinoOTA.end();
+        assert(closed == 1 && !app._radio.busy());
     }
     // Un mot de passe refusé suspend l'OTA réseau 30 s sans arrêter la boucle ; les autres erreurs non.
     {

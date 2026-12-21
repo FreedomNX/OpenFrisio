@@ -19,8 +19,10 @@ class OTA {
                     type = "sketch";
                 else // U_SPIFFS
                     type = "filesystem";
-            }).onEnd([updating](){
+            }).onEnd([this, updating](){
                 if (updating) updating(false);
+                // ArduinoOTA redémarre juste après ce rappel, dans la boucle principale.
+                if (_beforeRestart) _beforeRestart();
             }).onProgress([](unsigned int progress, unsigned int total){ 
             }).onError([this, updating](ota_error_t err) {
                 if (updating) updating(false);
@@ -38,6 +40,9 @@ class OTA {
             ArduinoOTA.begin();
         }
 
+        // Appelé après une mise à jour réussie, avant le redémarrage.
+        void onBeforeRestart(std::function<void()> callback) { _beforeRestart = std::move(callback); }
+
         void loop() {
             if (_authPaused && millis() - _authPauseStartMs < kAuthPauseMs) return;
             _authPaused = false;
@@ -46,6 +51,7 @@ class OTA {
 
     private:
         static constexpr uint32_t kAuthPauseMs = 30000;
+        std::function<void()> _beforeRestart;
         bool _authPaused = false;
         uint32_t _authPauseStartMs = 0;
 };

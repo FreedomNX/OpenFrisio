@@ -57,6 +57,8 @@ public:
         broker.connected = true;
         return true;
     }
+    // DISCONNECT: the broker drops the session and discards its will.
+    void disconnect() { broker.connected = false; broker.hasWill = false; }
     bool subscribe(const char*) { return true; }
     bool publish(const char* topic, const byte* payload, size_t length, bool retain) {
         if (!broker.connected) return false;
@@ -137,6 +139,23 @@ int main() {
     assert(broker.connected && broker.retained.at(deviceTopic) == "online");
     assert(mqtt.connectionGeneration() == 2);
     mqtt.loop(); assert(mqtt.connectionGeneration() == 2); // Aucun incrément sans reconnexion.
+
+    // Planned restart: offline is announced, then DISCONNECT discards the will, so
+    // this session can no longer overwrite the online of the next one.
+    mqtt.shutdown();
+    assert(!broker.connected && !broker.hasWill);
+    assert(broker.retained.at(deviceTopic) == "offline");
+    // Next session (another client id after a portal change): online again.
+    Client net2; MqttManager next(net2);
+    MqttManager::Options renamed; renamed.clientId = "Renomme";
+    next.begin(renamed);
+    next.registerDevice(device);
+    next.loop();
+    assert(broker.connected && broker.retained.at(deviceTopic) == "online");
+    // The new session carries its own will for a real loss.
+    assert(broker.hasWill && broker.willTopic == deviceTopic);
+    // Shutdown while disconnected does nothing.
+    MqttManager idle(net2); idle.begin(MqttManager::Options{}); idle.shutdown();
     puts("ok");
 }
 '''

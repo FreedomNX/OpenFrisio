@@ -20,6 +20,7 @@ public:
     void setBufferSize(size_t) {}
     void setCallback(ReceptionMqtt callback) { receptionMqtt = callback; }
     bool connected() const { return courtierDisponible; }
+    void disconnect() {}
     bool loop() { return true; }
     bool connect(const char*, const char*, const char*, const char*, byte, bool, const char*, bool) { return true; }
     bool subscribe(const char*) { return true; }
