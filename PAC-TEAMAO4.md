@@ -267,3 +267,6 @@ l'ECS Boost de 22:00 lance la chauffe du ballon de 22:05. Valeurs usine : jamais
   l'intervalle réglé dans les paramètres (150 s par défaut).
 - **Écriture au nom du satellite** : `0xA0FC` (mode ECS) accepté et appliqué en `0x7B73` environ 5 minutes
   plus tard ; `0x7943` (réglages du circuit 1) refusé (réponse `0x97`, code `02`).
+- **Chauffe ECS en mode Eco** (TEAMAO 4 SWELL 10 kW, firmware 36.02) :
+  déclenchement à 44,0 °C et arrêt à 54,0 °C sur `7B79` (hystérésis de 10 °C), avec `7B7B` à 60,1 °C pendant
+  la chauffe (43 à 53 min par cycle).
