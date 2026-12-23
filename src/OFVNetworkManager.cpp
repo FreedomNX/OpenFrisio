@@ -1,6 +1,10 @@
 #include "OFVNetworkManager.h"
 #include <esp_idf_version.h>
 
+#ifdef OPENFRISIO_LIVEBOX_WIFI_TEST
+#include <esp_wifi.h>
+#endif
+
 void OFVNetworkManager::begin(const Options& opts) {
   _opts = opts;
 
@@ -80,7 +84,29 @@ void OFVNetworkManager::startConnect() {
   // Début tentative
   _tConnectStart = millis();
   info("[WIFI] Connexion au WiFi...");
+#ifdef OPENFRISIO_LIVEBOX_WIFI_TEST
+  // Arduino prépare la configuration STA, puis ESP-IDF lance la connexion avec le réglage de test.
+  if (!WiFi.STA.begin() || !WiFi.STA.connect(_opts.ssid.c_str(), _opts.password.c_str(), 0, nullptr, false)) {
+    info("[WIFI] Test Livebox : configuration de la station impossible.");
+    return;
+  }
+  wifi_config_t station{};
+  esp_err_t result = esp_wifi_get_config(WIFI_IF_STA, &station);
+  if (result == ESP_OK) {
+    station.sta.disable_wpa3_compatible_mode = true;
+    result = esp_wifi_set_config(WIFI_IF_STA, &station);
+  }
+  if (result == ESP_OK) {
+    info("[WIFI] Test Livebox : mode WPA3 Compatible désactivé sur la station.");
+    result = esp_wifi_connect();
+  }
+  if (result != ESP_OK) {
+    info("[WIFI] Test Livebox : démarrage de la connexion impossible (%s).", esp_err_to_name(result));
+    return;
+  }
+#else
   WiFi.begin(_opts.ssid.c_str(), _opts.password.c_str());
+#endif
 
   // Attente bloquante uniquement au démarrage ; ensuite les tentatives sont
   // asynchrones pour ne pas geler la radio et le portail à chaque essai.
