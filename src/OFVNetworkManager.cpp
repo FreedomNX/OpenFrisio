@@ -1,8 +1,13 @@
 #include "OFVNetworkManager.h"
+#include <esp_idf_version.h>
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
 #include <esp_wifi.h>
 #endif
+
+bool OFVNetworkManager::supportsWpa3CompatibilitySetting() {
+  return ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0);
+}
 
 void OFVNetworkManager::begin(const Options& opts) {
   _opts = opts;

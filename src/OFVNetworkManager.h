@@ -1,7 +1,6 @@
 #pragma once
 #include <Arduino.h>
 #include <WiFi.h>
-#include <esp_idf_version.h>
 #include "Logs.h"
 
 class OFVNetworkManager {
@@ -31,9 +30,7 @@ public:
     bool wifiSleep = false;
   };
 
-  static constexpr bool supportsWpa3CompatibilitySetting() {
-    return ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0);
-  }
+  static bool supportsWpa3CompatibilitySetting();
 
   OFVNetworkManager() = default;
 
