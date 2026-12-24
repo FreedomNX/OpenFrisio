@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_idf_version.h>
 #include "Logs.h"
 
 class OFVNetworkManager {
@@ -10,6 +11,7 @@ public:
     String hostname = "openfrisio";
     String ssid;
     String password;
+    bool disableWpa3CompatibleMode = false;
 
     // IP statique (optionnelle)
     bool useStaticIp = false;
@@ -28,6 +30,10 @@ public:
     // Économie d’énergie (éviter si besoin d’ADC2, etc.)
     bool wifiSleep = false;
   };
+
+  static constexpr bool supportsWpa3CompatibilitySetting() {
+    return ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0);
+  }
 
   OFVNetworkManager() = default;
 

@@ -849,6 +849,9 @@ void Portal::handleGetConfig() {
   json += "\"wifiSsid\":\"" + jsonEscape(String(w.ssid)) + "\",";
   // Les mots de passe ne sont jamais relus : seulement s'ils sont enregistrés.
   json += "\"wifiPassConfigured\":" + String(w.password.length() ? "true" : "false") + ",";
+  if (OFVNetworkManager::supportsWpa3CompatibilitySetting()) {
+    json += "\"wifiNoWpa3Compat\":" + String(w.disableWpa3CompatibleMode ? "true" : "false") + ",";
+  }
   json += "\"wifiStatic\":" + String(w.useStaticIp ? "true" : "false") + ",";
   json += "\"wifiIp\":\"" + jsonEscape(w.localIp.toString()) + "\",";
   json += "\"wifiGw\":\"" + jsonEscape(w.gateway.toString()) + "\",";
@@ -1035,6 +1038,10 @@ void Portal::handlePostConfig() {
   // (réseau ouvert, broker sans mot de passe) est demandé explicitement.
   if (_srv.hasArg("wifiPass") && !_srv.arg("wifiPass").isEmpty()) w.password = _srv.arg("wifiPass");
   else if (parseBoolArg(_srv.arg("wifiPassClear"), false)) w.password = "";
+
+  if (_srv.hasArg("wifiNoWpa3Compat")) {
+    w.disableWpa3CompatibleMode = parseBoolArg(_srv.arg("wifiNoWpa3Compat"), w.disableWpa3CompatibleMode);
+  }
 
   // IP statique / DHCP
   if (_srv.hasArg("wifiStatic")) {

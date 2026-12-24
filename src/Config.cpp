@@ -40,6 +40,7 @@ void Config::load() {
   _wifiOpts.ssid          = _preferences.getString("wifiSsid", "");
 
   _wifiOpts.password      = _preferences.getString("wifiPass", "");
+  _wifiOpts.disableWpa3CompatibleMode = _preferences.getBool("wifiNoWpa3Mode", false);
   _wifiOpts.useStaticIp   = _preferences.getBool("wifiStatic", false);
   _wifiOpts.localIp       = strToIp(_preferences.getString("wifiIp", ""));
   _wifiOpts.gateway       = strToIp(_preferences.getString("wifiGw", ""));
@@ -131,6 +132,7 @@ void Config::save() {
   _preferences.putString("wifiSsid",     _wifiOpts.ssid);
   
   _preferences.putString("wifiPass",     _wifiOpts.password);
+  _preferences.putBool  ("wifiNoWpa3Mode", _wifiOpts.disableWpa3CompatibleMode);
   _preferences.putBool  ("wifiStatic",   _wifiOpts.useStaticIp);
   _preferences.putString("wifiIp",       ipToStr(_wifiOpts.localIp));
   _preferences.putString("wifiGw",       ipToStr(_wifiOpts.gateway));

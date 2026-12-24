@@ -36,6 +36,7 @@ void error(const char*) { assert(false); }
 struct OFVNetworkManager { struct Options {
     String hostname, ssid, password;
     bool useStaticIp, autoReconnect, wifiSleep;
+    bool disableWpa3CompatibleMode = false;
     IPAddress localIp, gateway, subnet, dns1, dns2;
     unsigned long firstConnectTimeoutMs, reconnectMinMs, reconnectMaxMs;
 }; };
@@ -152,6 +153,15 @@ int main() {
     reset(); seed("sysconfig", "networkID", pairedId);
     Config current; current.load(); expect(current, pairedId);
     assert(Preferences::legacyOpens == 0);
+    assert(!current.getWiFiOptions().disableWpa3CompatibleMode);
+    current.getWiFiOptions().disableWpa3CompatibleMode = true;
+    current.save();
+    Config wifiReboot; wifiReboot.load();
+    assert(wifiReboot.getWiFiOptions().disableWpa3CompatibleMode);
+    wifiReboot.getWiFiOptions().disableWpa3CompatibleMode = false;
+    wifiReboot.save();
+    wifiReboot.load();
+    assert(!wifiReboot.getWiFiOptions().disableWpa3CompatibleMode);
     assert(!current.useSondeExistante()); // Une ancienne configuration n'invente pas une sonde.
     for (unsigned mode : {0U, 1U, 2U, 3U}) {
         current.useSondeExterieure(mode >= 2);

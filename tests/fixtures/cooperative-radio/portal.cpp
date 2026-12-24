@@ -44,6 +44,7 @@ struct Config {
     struct Wifi {
         String hostname, ssid, password;
         bool useStaticIp = false;
+        bool disableWpa3CompatibleMode = false;
         IPAddress localIp, gateway, subnet, dns1, dns2;
     } wifi;
     struct Mqtt {
@@ -298,11 +299,12 @@ int main(int argc, char **argv) {
         reserve(accepted);
         accepted._srv.args = {{"displayEnabled", "false"}, {"displayBrightness", "255"},
                               {"displayTimeout", "0"}, {"displayFlip", "true"}, {"displayAutoCycle", "true"},
-                              {"wifiHostname", "openfrisio"}, {"wifiSsid", "MaBox"},
+                              {"wifiHostname", "openfrisio"}, {"wifiSsid", "MaBox"}, {"wifiNoWpa3Compat", "true"},
                               {"wifiPass", ""}, {"mqttBaseTopic", "maison/frisquet"}};
         accepted.handlePostConfig();
         assert(accepted._frisquetManager.cfg.wifi.hostname == "openfrisio" &&
                accepted._frisquetManager.cfg.mqtt.baseTopic == "maison/frisquet");
+        assert(accepted._frisquetManager.cfg.wifi.disableWpa3CompatibleMode);
         assert(accepted._srv.status == 200 && accepted.reboots == 1 &&
                accepted._frisquetManager.cfg.saves == 1);
         assert(!accepted._frisquetManager.cfg.screenOn && accepted._frisquetManager.cfg.screenFlip

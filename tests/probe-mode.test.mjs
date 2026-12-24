@@ -8,7 +8,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 function fixture(config = {}) {
   const elements = {};
   const field = id => elements[id] ??= {value: '', checked: false, disabled: false, style: {}, hidden: true,
-    type: ['wifiStatic', 'developerMode'].includes(id) ? 'checkbox' : 'text'};
+    type: ['wifiStatic', 'wifiNoWpa3Compat', 'developerMode'].includes(id) ? 'checkbox' : 'text'};
   let sent;
   const context = vm.createContext({
     document: {querySelector: selector => field(selector.slice(1)), querySelectorAll: () => []},
@@ -50,5 +50,15 @@ test('older configuration responses still restore disabled, virtual and DS18B20 
     const page = fixture(config);
     await page.context.loadConfig();
     assert.equal(page.field('useSondeMode').value, expected);
+  }
+});
+
+test('Wi-Fi compatibility is optional and appears only on supported firmware', async () => {
+  for (const [config, expected] of [[{}, null], [{wifiNoWpa3Compat: false}, 'false'], [{wifiNoWpa3Compat: true}, 'true']]) {
+    const page = fixture(config);
+    await page.context.loadConfig();
+    assert.equal(page.field('wifiNoWpa3CompatField').hidden, expected === null);
+    await page.context.saveConfig({preventDefault() {}});
+    assert.equal(page.payload().get('wifiNoWpa3Compat'), expected);
   }
 });

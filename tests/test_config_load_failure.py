@@ -42,6 +42,7 @@ void error(const char*) { ++errors; }
 struct OFVNetworkManager { struct Options {
     String hostname, ssid, password;
     bool useStaticIp, autoReconnect, wifiSleep;
+    bool disableWpa3CompatibleMode = false;
     IPAddress localIp, gateway, subnet, dns1, dns2;
     unsigned long firstConnectTimeoutMs, reconnectMinMs, reconnectMaxMs;
 }; };

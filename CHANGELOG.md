@@ -4,6 +4,10 @@
 
 ### Ajouts
 
+- Option Wi-Fi « Désactiver le mode WPA3 Compatible » dans les paramètres, désactivée par défaut.
+  Elle permet de tester la connexion sur les box concernées par la régression d'ESP-IDF 6.1.1 (#114).
+  Selon la box, la connexion peut alors utiliser WPA2. Les firmwares sont compilés avec PlatformIO Espressif 32 9.0.0.
+
 - Publication MQTT de `pacTemperatureSortieCondenseur` en °C (`0x7B7C`, sortie du condenseur).
 - Sur pompe à chaleur, en diagnostic : la commande du débit condenseur en %
   (`0x7B8B`) et le temps de réchauffage ECS en minutes (`0x7BB3`), deux valeurs du
