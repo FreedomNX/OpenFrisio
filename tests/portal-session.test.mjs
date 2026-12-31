@@ -298,3 +298,46 @@ test('paramètres : le NetworkID trouvé par écoute remplit le champ sans être
   p.evaluate('loadStatus()');p.requests[3].resolve(unauthorized());await flush();
   assert.deepEqual(p.visits,[],'la valeur trouvée est une modification à conserver');
 });
+
+test('paramètres : une page rechargée retrouve l’écoute en cours et son résultat',async()=>{
+  const p=page('settings');p.requests[0].resolve(ok({}));await flush();
+  p.evaluate('openTab("boiler")');
+  assert.equal(p.requests[1].url,'/api/network-id/listen');assert.equal(p.requests[1].options.method??'GET','GET');
+  p.requests[1].resolve(ok({ok:true,state:'listening',elapsedSeconds:120,candidates:[]}));await flush();
+  assert.equal(p.element('#btnListenNetworkID').textContent,'Arrêter l’écoute');
+  await p.advance(3000);
+  const candidates=[{networkID:'12:34:56:78',sightings:2,zone:1,rssi:-60}];
+  p.requests[2].resolve(ok({ok:true,state:'found',elapsedSeconds:0,candidates}));await flush();
+  assert.equal(p.element('#networkID').value,'12:34:56:78');
+});
+
+test('paramètres : un résultat déjà trouvé est rappelé sans remplacer le NetworkID saisi',async()=>{
+  const p=page('settings');p.requests[0].resolve(ok({}));await flush();
+  p.element('#networkID').value='AA:BB:CC:DD';
+  p.evaluate('openTab("boiler")');
+  const candidates=[{networkID:'12:34:56:78',sightings:2,zone:1,rssi:-60}];
+  p.requests[1].resolve(ok({ok:true,state:'found',elapsedSeconds:0,candidates}));await flush();
+  assert.equal(p.element('#networkID').value,'AA:BB:CC:DD');
+  assert.match(p.element('#networkIDDetection').textContent,/12:34:56:78.*Recopiez-le/);
+  await p.advance(15000);
+  assert.equal(p.requests.length,2,'aucun suivi périodique une fois l’écoute terminée');
+});
+
+test('paramètres : un état de l’écoute indisponible à l’ouverture ne gêne pas la page',async()=>{
+  const p=page('settings');p.requests[0].resolve(ok({}));await flush();
+  const before=p.displayed();
+  p.evaluate('openTab("boiler")');p.requests[1].reject(new Error('réseau'));await flush();
+  assert.equal(p.displayed(),before);
+});
+
+test('paramètres : un NetworkID saisi pendant l’écoute n’est pas remplacé',async()=>{
+  const p=page('settings');p.requests[0].resolve(ok({}));await flush();
+  p.element('#btnListenNetworkID').handlers.get('click')();
+  p.requests[1].resolve(ok({ok:true,state:'listening',elapsedSeconds:0,candidates:[]}));await flush();
+  p.element('#networkID').value='AA:BB:CC:DD';p.element('#networkID').handlers.get('input')();
+  await p.advance(3000);
+  const candidates=[{networkID:'12:34:56:78',sightings:2,zone:1,rssi:-60}];
+  p.requests[2].resolve(ok({ok:true,state:'found',elapsedSeconds:0,candidates}));await flush();
+  assert.equal(p.element('#networkID').value,'AA:BB:CC:DD');
+  assert.match(p.element('#networkIDDetection').textContent,/Recopiez-le/);
+});
