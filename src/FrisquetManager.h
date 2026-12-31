@@ -10,6 +10,7 @@
 #include "Frisquet/Satellite.h"
 #include "Frisquet/Zone.h"
 #include "Frisquet/Chaudiere.h"
+#include "Frisquet/NetworkIdDetector.h"
 
 class FrisquetManager {
 public:
@@ -33,6 +34,15 @@ public:
 
   bool recupererNetworkID();
 
+  // Recherche du NetworkID dans les échanges existants, sans association ni émission.
+  enum class Detection : uint8_t { Idle, Listening, Found, TimedOut };
+  static constexpr uint32_t DETECTION_TIMEOUT_MS = 30UL * 60 * 1000;
+  int16_t startDetection();
+  void stopDetection();
+  Detection detection() const { return _detection; }
+  uint32_t detectionElapsedMs() const { return millis() - _detectionStartedMs; }
+  const NetworkIdDetector& networkIdDetector() const { return _networkIdDetector; }
+
 private:
   FrisquetRadio& _radio;
   Config&        _cfg;
@@ -53,6 +63,12 @@ private:
   DS18B20* _ds18b20;
 
   void onRadioReceive();
+
+  void pollDetection();
+  void endDetection(Detection result);
+  NetworkIdDetector _networkIdDetector;
+  Detection _detection = Detection::Idle;
+  uint32_t _detectionStartedMs = 0;
 
 
   bool _envoiZ1 = false;

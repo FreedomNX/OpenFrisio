@@ -56,6 +56,7 @@ struct FrisquetManager {
         _radio.packet = false;
         _radio.occupied = true;
     }
+    void pollDetection() {}
     void loop();
 };
 struct App {

@@ -55,6 +55,22 @@ struct Radio {
         armed = rearmResult == 0;
         return rearmResult;
     }
+    static constexpr size_t CAPTURE_LENGTH = 80;
+    unsigned captures = 0;
+    bool capturing = false;
+    int16_t startCapture() {
+        ++captures;
+        capturing = rearmResult == 0;
+        return rearmResult;
+    }
+    int16_t readCapture(byte *out, size_t &length, float &rssi) {
+        assert(capturing);
+        capturing = false;
+        const int16_t result = readData(out, 0);
+        length = lastLength;
+        rssi = -60;
+        return result;
+    }
     size_t getPacketLength() { return lastLength; }
     float getLastPacketRSSI() { return -55; }
     void setSyncWord(byte *, size_t) { ++syncChanges; }

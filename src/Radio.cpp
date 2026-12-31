@@ -153,6 +153,42 @@ int16_t Radio::PacketRadio::readData(uint8_t* data, size_t len) {
 
 #endif
 
+#if defined(RADIO_SX1276)
+int16_t Radio::PacketRadio::startCapture() { return RADIOLIB_ERR_UNSUPPORTED; }
+int16_t Radio::PacketRadio::readCapture(uint8_t*, size_t&, float&) { return RADIOLIB_ERR_UNSUPPORTED; }
+#else
+int16_t Radio::PacketRadio::startCapture() {
+    int16_t result = standby();
+    if (result != RADIOLIB_ERR_NONE) return result;
+    // Un seul octet : RadioLib choisit alors un détecteur de 8 bits, adapté aux préambules courts.
+    uint8_t preamble[] = {0xAA};
+    result = setSyncWord(preamble, sizeof(preamble));
+    if (result != RADIOLIB_ERR_NONE) return result;
+    result = setCRC(0);
+    if (result != RADIOLIB_ERR_NONE) return result;
+    result = fixedPacketLengthMode(CAPTURE_LENGTH);
+    if (result != RADIOLIB_ERR_NONE) return result;
+    return SX1262::startReceive(RADIOLIB_SX126X_RX_TIMEOUT_INF, RADIOLIB_IRQ_RX_DEFAULT_FLAGS,
+                               RADIOLIB_IRQ_RX_DEFAULT_MASK, CAPTURE_LENGTH);
+}
+
+int16_t Radio::PacketRadio::readCapture(uint8_t* capture, size_t& length, float& rssi) {
+    length = 0;
+    int16_t result = standby();
+    if (result != RADIOLIB_ERR_NONE) return result;
+    uint8_t status[2] = {0, 0};
+    result = getMod()->SPIreadStream(RADIOLIB_SX126X_CMD_GET_RX_BUFFER_STATUS, status, 2);
+    if (result != RADIOLIB_ERR_NONE) return result;
+    const size_t received = status[0] < CAPTURE_LENGTH ? status[0] : CAPTURE_LENGTH;
+    result = readBuffer(capture, static_cast<uint8_t>(received), status[1]);
+    if (result != RADIOLIB_ERR_NONE) return result;
+    // Niveau relevé à la synchronisation : la moyenne inclurait le bruit capté après la trame.
+    rssi = ((getPacketStatus() >> 8) & 0xFF) / -2.0f;
+    length = received;
+    return clearIrqStatus();
+}
+#endif
+
 int16_t Radio::transmit(byte data[], size_t len) {
 #if defined(RADIO_SX1276)
     if(len > MAX_RX_PACKET_LENGTH) return RADIOLIB_ERR_PACKET_TOO_LONG;

@@ -680,6 +680,18 @@ de base MQTT a été changé. Sans température disponible, aucun envoi de temp�
 n'est effectué. L'association est réservée à l'émulation actuelle en `0x20` ;
 le choix **Sonde Frisquet existante** ne doit pas être associé par cette procédure.
 
+#### 🔹 Détection du NetworkID par écoute (sans toucher à la chaudière)
+
+Sur les cartes Heltec, avec un satellite physique déjà associé, cliquez sur
+**« Détecter en écoutant »** à côté du champ NetworkID. L'ESP32 lit le NetworkID dans
+les échanges entre le satellite et la chaudière : aucune association à lancer, rien
+n'est émis. Il doit l'entendre deux fois, dans un délai de 30 minutes. Un satellite
+émet environ toutes les 10 minutes ; changer sa consigne peut accélérer la recherche.
+
+Vérifiez le niveau du signal, car une installation voisine peut aussi être entendue,
+puis enregistrez. Pendant l'écoute, le Connect, la sonde et les satellites virtuels
+sont en pause.
+
 #### 🔹 Récupération du NetworkID (sans association)
 
 **Kit VisioLed F3AA41558 (`0x83`) sur Prestige à régulation LED.** Lancez

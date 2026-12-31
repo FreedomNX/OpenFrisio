@@ -80,6 +80,9 @@ private:
   void handlePairSatelliteZ2();
   void handlePairSatelliteZ3();
   void handleRecupNetworkId();
+  void handleStartDetection();   // POST /api/network-id/listen
+  void handleStopDetection();    // POST /api/network-id/listen/stop
+  void handleDetectionStatus();  // GET /api/network-id/listen
 
 
   // Utils

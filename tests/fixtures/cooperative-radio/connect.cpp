@@ -50,6 +50,7 @@ struct FrisquetManager {
             _radio.readData(data, 0);
         FrisquetRadio::receivedFlag = false;
     }
+    void pollDetection() {}
     void loop();
 };
 struct App {

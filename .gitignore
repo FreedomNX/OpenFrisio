@@ -66,11 +66,14 @@ tests/*
 !tests/cooperative_radio_fixture.py
 !tests/test_cooperative_receive.py
 !tests/test_pairing_recovery.py
+!tests/test_network_id_detection.py
+!tests/network_id_detector_test.cpp
 !tests/fixtures/
 tests/fixtures/*
 !tests/fixtures/cooperative-radio/
 !tests/fixtures/zone/
 !tests/fixtures/pairing-recovery/
+!tests/fixtures/network-id-detection/
 !tests/fixtures/ota-auth/
 !tests/fixtures/monthly-consumption/
 !tests/test_cooperative_portal.py

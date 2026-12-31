@@ -281,3 +281,20 @@ test('paramètres : le NetworkID récupéré est une modification à conserver',
   assert.deepEqual(p.visits,[]);
   assert.equal(p.element('#networkID').value,'12:34:56:78');
 });
+
+test('paramètres : le NetworkID trouvé par écoute remplit le champ sans être enregistré',async()=>{
+  const p=page('settings');p.requests[0].resolve(ok({}));await flush();
+  p.element('#btnListenNetworkID').handlers.get('click')();
+  assert.deepEqual([p.requests[1].url,p.requests[1].options.method],['/api/network-id/listen','POST']);
+  p.requests[1].resolve(ok({ok:true,state:'listening',elapsedSeconds:0,candidates:[]}));await flush();
+  await p.advance(3000);
+  assert.equal(p.requests[2].options.method,'GET');
+  const candidates=[{networkID:'AA:BB:CC:DD',sightings:1,zone:2,rssi:-97},{networkID:'12:34:56:78',sightings:2,zone:1,rssi:-60}];
+  p.requests[2].resolve(ok({ok:true,state:'found',elapsedSeconds:0,candidates}));await flush();
+  assert.equal(p.element('#networkID').value,'12:34:56:78');
+  assert.match(p.element('#networkIDDetection').textContent,/zone 1, -60 dBm/);
+  await p.advance(15000);
+  assert.equal(p.requests.length,3,'plus aucun appel une fois l’écoute terminée');
+  p.evaluate('loadStatus()');p.requests[3].resolve(unauthorized());await flush();
+  assert.deepEqual(p.visits,[],'la valeur trouvée est une modification à conserver');
+});

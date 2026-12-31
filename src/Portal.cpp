@@ -408,6 +408,9 @@ void Portal::begin(bool startApFallbackIfNoWifi) {
   onAuthenticated("/api/satellite/z2/pair", HTTP_POST, &Portal::handlePairSatelliteZ2);
   onAuthenticated("/api/satellite/z3/pair", HTTP_POST, &Portal::handlePairSatelliteZ3);
   onAuthenticated("/api/network-id/recup", HTTP_POST, &Portal::handleRecupNetworkId);
+  onAuthenticated("/api/network-id/listen", HTTP_POST, &Portal::handleStartDetection);
+  onAuthenticated("/api/network-id/listen/stop", HTTP_POST, &Portal::handleStopDetection);
+  onAuthenticated("/api/network-id/listen", HTTP_GET, &Portal::handleDetectionStatus);
 
 
   _srv.onNotFound([this](){
@@ -1999,6 +2002,41 @@ void Portal::handleRecupNetworkId() {
   }
 }
 
+void Portal::handleStartDetection() {
+  // Une page rechargée pendant l'écoute doit retrouver son avancement.
+  if (_frisquetManager.detection() != FrisquetManager::Detection::Listening && !requireRadioAvailable(true)) return;
+  if (_frisquetManager.startDetection() != RADIOLIB_ERR_NONE) {
+    _srv.send(500, "application/json; charset=utf-8",
+              "{\"ok\":false,\"err\":\"Écoute impossible sur cette carte\"}");
+    return;
+  }
+  handleDetectionStatus();
+}
+
+void Portal::handleStopDetection() {
+  _frisquetManager.stopDetection();
+  handleDetectionStatus();
+}
+
+void Portal::handleDetectionStatus() {
+  using Detection = FrisquetManager::Detection;
+  const Detection detection = _frisquetManager.detection();
+  const char* state = detection == Detection::Listening ? "listening" : detection == Detection::Found ? "found"
+      : detection == Detection::TimedOut ? "timeout" : "idle";
+  String json = String("{\"ok\":true,\"state\":\"") + state + "\",\"elapsedSeconds\":"
+      + String(detection == Detection::Listening ? _frisquetManager.detectionElapsedMs() / 1000 : 0) + ",\"candidates\":[";
+  const NetworkIdDetector& detector = _frisquetManager.networkIdDetector();
+  for (size_t i = 0; i < detector.count(); ++i) {
+    const NetworkIdDetector::Candidate& candidate = detector.candidate(i);
+    const NetworkID id(candidate.id[0], candidate.id[1], candidate.id[2], candidate.id[3]);
+    if (i) json += ",";
+    json += "{\"networkID\":\"" + networkIdToStr(id) + "\",\"sightings\":" + String(candidate.sightings)
+         + ",\"zone\":" + String(candidate.satellite - 0x07) + ",\"rssi\":" + String(candidate.rssi, 1) + "}";
+  }
+  json += "]}";
+  _srv.sendHeader("Cache-Control", "no-store");
+  _srv.send(200, "application/json; charset=utf-8", json);
+}
 
 // -------------------- Utils --------------------
 
