@@ -28,7 +28,7 @@ struct MqttManager {
         ++publications;
     }
 };
-struct Config {byte boilerId(){return 0x80;}};
+struct Config {bool connect=false; byte boilerId(){return 0x80;} bool useConnect(){return connect;}};
 constexpr int ID_CHAUDIERE = 0x80;
 constexpr int RADIOLIB_ERR_NONE = 0;
 constexpr int RADIOLIB_ERR_ADDRESS_NOT_FOUND = -7;
@@ -86,6 +86,7 @@ void Zone::setTemperatureAmbiante(float value) {_temperatureAmbiante=value;}
 bool Zone::reconnaitreReglages(const byte*, size_t) {return false;}
 void Zone::setTemperatureConsigne(float value) {_reglages.consigne=value;}
 float Zone::getTemperatureConsigne() {return _reglages.consigne;}
+void Zone::setTemperatureConsigneDepart(float value) {_temperatureConsigneDepart=value;}
 void Satellite::saveConfig() {}
 void Satellite::publishMqtt() {}
 bool Satellite::envoyerConsigne() {assert(false && "le test ne doit jamais émettre de commande radio"); return false;}
@@ -262,6 +263,44 @@ int main() {
         assert(zone._temperatureAmbiante==22.5f && zone.getTemperatureConsigne()==21.5f);
         assert(zone._modeObserve==Zone::INCONNU);
         assert(!satellite.dateUpdates && !boiler.stateUpdates);
+    }
+    // Consigne de départ Z1 (A033) : cinquième mot de zone du bloc A029, ou seul mot lu par un ancien satellite.
+    {
+        struct Cas {byte boilerId; byte zoneId; bool blocZones; bool connect; uint16_t mot; float attendu;};
+        for (const auto& cas : std::vector<Cas>{
+                {0x80, 8, true, false, 658, 65.8f}, {0x80, 8, true, false, 198, 19.8f},
+                {0x80, 8, false, false, 658, 65.8f}, {0x83, 8, true, false, 402, 40.2f},
+                {0x80, 8, true, false, 0, NAN},     // aucune consigne fournie
+                {0x80, 8, true, false, 1270, NAN},  // 0x04F6 : sonde absente
+                {0x80, 8, true, true, 658, NAN},    // déjà lue par le Connect
+                {0x84, 8, true, false, 658, NAN},   // PAC : non vérifié
+                {0x80, 9, true, false, 658, NAN}, {0x80, 10, false, false, 658, NAN}}) {
+            MqttManager mqtt; Config config; FrisquetRadio radio; Chaudiere boiler;
+            Zone zone(cas.zoneId, mqtt); zone.setSource(Zone::SATELLITE_PHYSIQUE); zone._mqttPret=true;
+            Satellite satellite(radio, config, mqtt, zone, boiler);
+            satellite.config.connect = cas.connect;
+            auto request = cas.blocZones ? makeRequest(0x05) : legacyRequest;
+            radio.reply = cas.blocZones ? makeReply(0x05) : legacyReply;
+            request[0] = radio.reply[1] = cas.boilerId;
+            request[1] = radio.reply[0] = cas.zoneId;
+            request[11] = 0x2F + 5 * (cas.zoneId - 8);
+            const size_t position = cas.blocZones ? 27 : 7;
+            if (cas.blocZones) { radio.reply[25] = 0x01; radio.reply[26] = 0x11; } // A032 : écho du satellite
+            radio.reply[position] = cas.mot >> 8; radio.reply[position + 1] = cas.mot & 0xFF;
+            assert(satellite.onReceive(request.data(), request.size()));
+            satellite.pollObservation();
+            assert(mqtt.publications);
+            if (isnan(cas.attendu)) assert(isnan(zone._temperatureConsigneDepart));
+            else assert(zone._temperatureConsigneDepart == cas.attendu);
+        }
+        // Un autre registre lu sur un mot n'est pas une consigne de départ.
+        MqttManager mqtt; Config config; FrisquetRadio radio; Chaudiere boiler;
+        Zone zone(8, mqtt); zone.setSource(Zone::SATELLITE_PHYSIQUE); zone._mqttPret=true;
+        Satellite satellite(radio, config, mqtt, zone, boiler);
+        auto request = legacyRequest; request[7] = 0x34; radio.reply = legacyReply;
+        assert(satellite.onReceive(request.data(), request.size()));
+        satellite.pollObservation();
+        assert(mqtt.publications && isnan(zone._temperatureConsigneDepart));
     }
     // Quel que soit l'identifiant chaudière, un mot écrit par le satellite
     // physique alimente seulement l'ambiance de la zone correspondante.

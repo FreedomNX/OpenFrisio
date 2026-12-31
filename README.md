@@ -74,6 +74,12 @@ En mode satellite physique, les réponses de neuf octets à une lecture d'un mot
 consigne et mode proviennent de la trame du satellite. La date et l'état chaudière
 ne sont actualisés par cet échange que lorsqu'il contient le grand bloc zones.
 
+Avec un satellite physique et sans Connect, la **température de consigne de départ Z1**
+vient aussi de cette réponse (`A033`, seule ou dans le grand bloc), hors pompe à chaleur.
+C'est la consigne calculée lors de l'échange précédent, donc en retard d'un échange
+(environ dix minutes). Elle n'est plus actualisée pendant un écrasement de consigne.
+Sur la chaudière relevée, 19,8 °C correspond au repos.
+
 Les satellites virtuels utilisent un cycle fixe de 10 minutes, sur l'heure
 chaudière. Z1 émet à partir de `HH:x0:14`, Z2 à partir de `HH:x0:36` et Z3 à
 partir de `HH:x1:12`. Leurs créneaux se terminent respectivement à `HH:x0:36`,

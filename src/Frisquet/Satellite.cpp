@@ -614,7 +614,8 @@ bool Satellite::applyObservation(byte* request, byte* buffZones, size_t lengthRx
             temperature16 temperatureConsigneZ1;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             byte i2 = 0x00;
             uint8_t modeZ1 = 0x00;                       // Options A02F : Auto 0x20, Confort 0x01, Boost 0x40
-            byte i3[4] = {0x00, 0xC6, 0x00, 0xC6};
+            temperature16 echoConsigneDepartZ1;     // A032 : consigne de départ renvoyée par le satellite
+            temperature16 temperatureConsigneDepartZ1; // A033 : 0x00C6 (19,8 °C) au repos
             temperature16 temperatureAmbianteZ2;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             temperature16 temperatureConsigneZ2;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             byte i4 = 0x00;
@@ -649,6 +650,15 @@ bool Satellite::applyObservation(byte* request, byte* buffZones, size_t lengthRx
 
             setEtatChaudiere(donneesZones->etatChaudiere);
             setDateRecue(donneesZones->date);
+        }
+
+        const bool lectureA033 = lectureUnMot && requete.adresseMemoireLecture.toUInt16() == 0xA033;
+        // Relevé sur Z1 d'une chaudière seulement ; le Connect fournit déjà cette consigne.
+        if (getNumeroZone() == 1 && (blocZones || lectureA033) && !getConfig().useConnect()
+            && !BoilerIdentity::heatPump(header->idDestinataire)) {
+            const float consigneDepart = (blocZones ? donneesZones->temperatureConsigneDepartZ1
+                : *(temperature16*)(buffZones + sizeof(*header) + 1)).toFloat();
+            if (consigneDepart > 0 && consigneDepart < 100) _zone.setTemperatureConsigneDepart(consigneDepart);
         }
     }
 

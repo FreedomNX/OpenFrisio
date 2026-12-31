@@ -85,6 +85,7 @@ struct Zone {
     void setTemperatureAmbiante(float t){ambient=t;}
     void setTemperatureConsigne(float t){setpoint=t;}
     float getTemperatureConsigne(){return setpoint;}
+    void setTemperatureConsigneDepart(float){}
 };
 struct Satellite {
     enum MODE : byte {INCONNU=255};
@@ -95,7 +96,7 @@ struct Satellite {
     unsigned _observationLastChange=0;
     bool _observationPending=false;
     Satellite(byte n):number(n){}
-    struct Config {byte boilerId(){return 0x80;}} config;
+    struct Config {byte boilerId(){return 0x80;} bool useConnect(){return false;}} config;
     Config& getConfig(){return config;}
     byte getNumeroZone(){return number;}
     byte getId(){return 7+number;}
