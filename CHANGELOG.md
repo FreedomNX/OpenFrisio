@@ -4,8 +4,9 @@
 
 ### Ajouts
 
-- Sans Connect, la température de consigne de départ Z1 est lue dans la réponse de la
-  chaudière au satellite d'origine (`A033`), sans aucune émission supplémentaire.
+- Sans Connect, les températures de consigne de départ Z1, Z2 et Z3 sont lues dans
+  les réponses de la chaudière aux satellites physiques (`A033`, `A038`, `A03D`),
+  sans émission radio supplémentaire, hors pompe à chaleur.
 
 - Option Wi-Fi « Désactiver le mode WPA3 Compatible » dans les paramètres, désactivée par défaut.
   Elle permet de tester la connexion sur les box concernées par la régression d'ESP-IDF 6.1.1 (#114).

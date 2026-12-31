@@ -614,21 +614,21 @@ bool Satellite::applyObservation(byte* request, byte* buffZones, size_t lengthRx
             temperature16 temperatureConsigneZ1;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             byte i2 = 0x00;
             uint8_t modeZ1 = 0x00;                       // Options A02F : Auto 0x20, Confort 0x01, Boost 0x40
-            temperature16 echoConsigneDepartZ1;     // A032 : consigne de départ renvoyée par le satellite
-            temperature16 temperatureConsigneDepartZ1; // A033 : 0x00C6 (19,8 °C) au repos
+            byte i3[4]; // A032 : écho du satellite ; A033 : consigne de départ Z1
             temperature16 temperatureAmbianteZ2;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             temperature16 temperatureConsigneZ2;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             byte i4 = 0x00;
             uint8_t modeZ2 = 0x00;                       // Même format A02F pour la zone 2
-            byte i5[4] = {0x00, 0x00, 0x00, 0x00};
+            byte i5[4]; // A037 : écho du satellite ; A038 : consigne de départ Z2
             temperature16 temperatureAmbianteZ3;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             temperature16 temperatureConsigneZ3;    // Début 5°C -> 0 = 50 = 5°C - MAX 30°C
             byte i6 = 0x00;
             uint8_t modeZ3 = 0x00;                       // Même format A02F pour la zone 3
-            byte i7[4] = {0x00, 0x00, 0x00, 0x00};
+            byte i7[4]; // A03C : écho du satellite ; A03D : consigne de départ Z3
         }* donneesZones = (donneesZones_t*)readBuffer.getBytes(sizeof(donneesZones_t));
 
-        const bool blocZones = requete.adresseMemoireLecture.toUInt16() == 0xA029
+        const uint16_t adresseLecture = requete.adresseMemoireLecture.toUInt16();
+        const bool blocZones = adresseLecture == 0xA029
             && requete.tailleMemoireLecture.toUInt16() == 0x0015
             && lengthRx >= sizeof(donneesZones_t);
         const bool lectureUnMot = requete.tailleMemoireLecture.toUInt16() == 1
@@ -652,12 +652,14 @@ bool Satellite::applyObservation(byte* request, byte* buffZones, size_t lengthRx
             setDateRecue(donneesZones->date);
         }
 
-        const bool lectureA033 = lectureUnMot && requete.adresseMemoireLecture.toUInt16() == 0xA033;
-        // Relevé sur Z1 d'une chaudière seulement ; le Connect fournit déjà cette consigne.
-        if (getNumeroZone() == 1 && (blocZones || lectureA033) && !getConfig().useConnect()
-            && !BoilerIdentity::heatPump(header->idDestinataire)) {
-            const float consigneDepart = (blocZones ? donneesZones->temperatureConsigneDepartZ1
-                : *(temperature16*)(buffZones + sizeof(*header) + 1)).toFloat();
+        const uint16_t adresseDepart = 0xA033 + 5 * (getNumeroZone() - 1);
+        // Le bloc A029 contient les trois zones. Sur un mot, il faut l'adresse exacte de la zone.
+        if (!getConfig().useConnect() && !BoilerIdentity::heatPump(header->idDestinataire)
+            && (blocZones || (lectureUnMot && adresseLecture == adresseDepart))) {
+            const size_t offset = sizeof(*header) + 1 + 2 * (adresseDepart - adresseLecture);
+            temperature16 mot;
+            memcpy(&mot, buffZones + offset, sizeof(mot));
+            const float consigneDepart = mot.toFloat();
             if (consigneDepart > 0 && consigneDepart < 100) _zone.setTemperatureConsigneDepart(consigneDepart);
         }
     }

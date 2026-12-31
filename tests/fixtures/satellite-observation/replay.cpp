@@ -264,9 +264,9 @@ int main() {
         assert(zone._modeObserve==Zone::INCONNU);
         assert(!satellite.dateUpdates && !boiler.stateUpdates);
     }
-    // Consigne de départ Z1 (A033) : cinquième mot de zone du bloc A029, ou seul mot lu par un ancien satellite.
+    // Consigne de départ de la zone dans le bloc A029 ou dans une réponse d’un mot.
     {
-        struct Cas {byte boilerId; byte zoneId; bool blocZones; bool connect; uint16_t mot; float attendu;};
+        struct Cas {byte boilerId; byte zoneId; bool blocZones; bool connect; uint16_t mot; float attendu; bool autreZone = false;};
         for (const auto& cas : std::vector<Cas>{
                 {0x80, 8, true, false, 658, 65.8f}, {0x80, 8, true, false, 198, 19.8f},
                 {0x80, 8, false, false, 658, 65.8f}, {0x83, 8, true, false, 402, 40.2f},
@@ -274,7 +274,10 @@ int main() {
                 {0x80, 8, true, false, 1270, NAN},  // 0x04F6 : sonde absente
                 {0x80, 8, true, true, 658, NAN},    // déjà lue par le Connect
                 {0x84, 8, true, false, 658, NAN},   // PAC : non vérifié
-                {0x80, 9, true, false, 658, NAN}, {0x80, 10, false, false, 658, NAN}}) {
+                {0x80, 9, true, false, 351, 35.1f}, {0x80, 10, true, false, 426, 42.6f},
+                {0x80, 9, false, false, 351, 35.1f}, {0x80, 10, false, false, 426, 42.6f},
+                {0x80, 9, true, true, 351, NAN}, {0x80, 10, false, true, 426, NAN},
+                {0x80, 9, false, false, 658, NAN, true}, {0x80, 10, false, false, 658, NAN, true}}) {
             MqttManager mqtt; Config config; FrisquetRadio radio; Chaudiere boiler;
             Zone zone(cas.zoneId, mqtt); zone.setSource(Zone::SATELLITE_PHYSIQUE); zone._mqttPret=true;
             Satellite satellite(radio, config, mqtt, zone, boiler);
@@ -284,8 +287,17 @@ int main() {
             request[0] = radio.reply[1] = cas.boilerId;
             request[1] = radio.reply[0] = cas.zoneId;
             request[11] = 0x2F + 5 * (cas.zoneId - 8);
-            const size_t position = cas.blocZones ? 27 : 7;
-            if (cas.blocZones) { radio.reply[25] = 0x01; radio.reply[26] = 0x11; } // A032 : écho du satellite
+            const size_t position = cas.blocZones ? 27 + 10 * (cas.zoneId - 8) : 7;
+            if (cas.blocZones) {
+                for (size_t dep : {27, 37, 47}) {
+                    radio.reply[dep - 2] = 0x01;
+                    radio.reply[dep - 1] = 0x11; // Écho du satellite, distinct de la consigne.
+                    radio.reply[dep] = 0x01;
+                    radio.reply[dep + 1] = 0x22; // Consigne d'une autre zone.
+                }
+            } else if (!cas.autreZone) {
+                request[7] = 0x33 + 5 * (cas.zoneId - 8);
+            }
             radio.reply[position] = cas.mot >> 8; radio.reply[position + 1] = cas.mot & 0xFF;
             assert(satellite.onReceive(request.data(), request.size()));
             satellite.pollObservation();
