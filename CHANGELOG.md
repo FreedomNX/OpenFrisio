@@ -4,6 +4,10 @@
 
 ### Ajouts
 
+- Bouton « Détecter en écoutant » à côté du NetworkID (cartes Heltec) : il le trouve dans
+  les échanges d'un satellite déjà associé, sans association et sans rien émettre
+  ([#116](https://github.com/FreedomNX/OpenFrisio/issues/116)).
+
 - Sans Connect, les températures de consigne de départ Z1, Z2 et Z3 sont lues dans
   les réponses de la chaudière aux satellites physiques (`A033`, `A038`, `A03D`),
   sans émission radio supplémentaire, hors pompe à chaleur.

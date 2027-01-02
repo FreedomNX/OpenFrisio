@@ -32,6 +32,7 @@ class FrisquetRadio : public Radio {
     int16_t transmit(byte data[], size_t len) {
         // Une trame de 63 octets à 25 kbit/s dure moins de 30 ms sur l'air.
         // Réserver 100 ms pour sa préparation et sa transmission.
+        if (detecting()) return ERR_BUSY;
         if (!transmitWindowOpen(100)) return RADIOLIB_ERR_TX_TIMEOUT;
         return Radio::transmit(data, len);
     }
@@ -159,7 +160,9 @@ class FrisquetRadio : public Radio {
     bool busy() const {
         return _suspended || _observation.phase != ObservationPhase::Idle || _read.phase != ReadPhase::Idle;
     }
-    enum class Pause : uint8_t { ArduinoOta = 1, HttpOta = 2, Reboot = 4 };
+    enum class Pause : uint8_t { ArduinoOta = 1, HttpOta = 2, Reboot = 4, Detection = 8 };
+    // Recherche du NetworkID : réception seule, toute émission est refusée.
+    bool detecting() const { return _suspended & static_cast<uint8_t>(Pause::Detection); }
     void suspend(Pause reason, bool suspended) {
         const uint8_t previous = _suspended;
         const uint8_t bit = static_cast<uint8_t>(reason);

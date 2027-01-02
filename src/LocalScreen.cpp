@@ -99,7 +99,8 @@ void LocalScreen::fail() {
 
 bool LocalScreen::availableBus() const {
     auto& radio = _manager->radio();
-    return !radio.busy() && !radio.hasPendingPacket();
+    // La recherche du NetworkID dure jusqu'à 30 minutes sans transaction radio.
+    return (!radio.busy() || radio.detecting()) && !radio.hasPendingPacket();
 }
 
 void LocalScreen::advance() {

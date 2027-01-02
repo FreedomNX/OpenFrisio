@@ -23,6 +23,11 @@ class Radio {
         uint32_t lastValidReceptionMs() const { return _lastValidReceptionMs; }
         uint32_t lastActivityMs() const { return _lastActivityMs; }
         int16_t transmit(byte data[], size_t len);
+        // Capture brute synchronisée sur le préambule, NetworkID compris : sans
+        // connaître le réseau. setNetworkID() puis startReceive() rétablissent l'écoute.
+        static constexpr size_t CAPTURE_LENGTH = 80;
+        int16_t startCapture() { return _radio.startCapture(); }
+        int16_t readCapture(uint8_t* capture, size_t& length, float& rssi) { return _radio.readCapture(capture, length, rssi); }
         size_t getPacketLength() const { return _radio.lastRxLength; }
         void onReceive(void (*func)()) { _radio.setPacketReceivedAction(func);}
         void setSyncWord(uint8_t* syncWord, size_t len) { _radio.setSyncWord(syncWord, len); }
@@ -44,6 +49,8 @@ class Radio {
             uint8_t raw[RadioCrc::RAW_LENGTH] = {};
             size_t rawLength = 0;
             RadioCrc::Result crcResult;
+            int16_t startCapture();
+            int16_t readCapture(uint8_t* capture, size_t& length, float& rssi);
             int16_t startReceive() override;
             int16_t receive(uint8_t* data, size_t len, RadioLibTime_t timeout = 0) override;
             int16_t readData(uint8_t* data, size_t len) override;

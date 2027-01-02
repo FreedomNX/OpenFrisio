@@ -43,8 +43,9 @@ int digitalRead(uint8_t) {return 1;}
 struct FrisquetRadio {static bool receivedFlag;};
 bool FrisquetRadio::receivedFlag = false;
 struct Radio {
-    bool occupied = false, packet = false, buffered = false;
+    bool occupied = false, packet = false, buffered = false, listening = false;
     bool busy() {return occupied;}
+    bool detecting() {return listening;}
     bool hasReceivedPacket() {return packet;}
     bool hasBufferedPacket() {return buffered;}
     bool hasPendingPacket() {return FrisquetRadio::receivedFlag || packet || buffered;}
@@ -142,7 +143,13 @@ int main() {
     FrisquetRadio::receivedFlag = true; running.loop(); FrisquetRadio::receivedFlag = false;
     assert(Wire.packets.size() == before);
     running.loop(); assert(Wire.packets.size() == before + 1);
-    running._present = false; running.loop(); assert(Wire.packets.size() == before + 1);
+    // La recherche du NetworkID suspend la radio, mais l'écran reste vivant.
+    manager.r.occupied = manager.r.listening = true;
+    LocalScreen listening; listening.loop(); assert(Wire.packets.size() == before + 2);
+    manager.r.packet = true; listening.loop(); manager.r.packet = false;
+    assert(Wire.packets.size() == before + 2);
+    manager.r.occupied = manager.r.listening = false;
+    running._present = false; running.loop(); assert(Wire.packets.size() == before + 2);
     // Only enabled zones are visited, including when all three are disabled.
     LocalScreen pages;
     for (uint8_t page : {1, 3, 4, 5, 0}) {pages.advance(); assert(pages._page == page);}

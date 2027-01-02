@@ -112,6 +112,7 @@ void FrisquetManager::loop()
     // Vérifier configuration/annulation avant une éventuelle émission. Les
     // résultats doivent aussi être consommés avant le retour busy().
     _connect.pollReads();
+    pollDetection();
     if (_radio.busy()) return;
 
     if (_radio.hasPendingPacket()) {
@@ -316,4 +317,63 @@ bool FrisquetManager::recupererNetworkID() {
     radio().setNetworkID(config().getNetworkID());
     radio().startReceive();
     return false;
+}
+
+int16_t FrisquetManager::startDetection() {
+    if (_detection == Detection::Listening) return RADIOLIB_ERR_NONE;
+    if (_radio.busy()) return FrisquetRadio::ERR_BUSY;
+    _radio.suspend(FrisquetRadio::Pause::Detection, true);
+    _networkIdDetector.reset();
+    _detectionStartedMs = millis();
+    FrisquetRadio::receivedFlag = false;
+    const int16_t result = _radio.startCapture();
+    if (result != RADIOLIB_ERR_NONE) {
+        error("[DETECTION] Écoute impossible : %d", result);
+        endDetection(Detection::Idle);
+        return result;
+    }
+    _detection = Detection::Listening;
+    info("[DETECTION] Recherche du NetworkID par écoute, sans émission.");
+    return result;
+}
+
+void FrisquetManager::stopDetection() {
+    if (_detection == Detection::Listening) endDetection(Detection::Idle);
+}
+
+void FrisquetManager::endDetection(Detection result) {
+    _detection = result;
+    _radio.setNetworkID(_cfg.getNetworkID());
+    // Relance l'écoute normale, sauf si une mise à jour ou un redémarrage est en cours.
+    _radio.suspend(FrisquetRadio::Pause::Detection, false);
+}
+
+void FrisquetManager::pollDetection() {
+    if (_detection != Detection::Listening) return;
+    if (detectionElapsedMs() >= DETECTION_TIMEOUT_MS) {
+        info("[DETECTION] Aucun NetworkID confirmé en 30 minutes.");
+        endDetection(Detection::TimedOut);
+        return;
+    }
+    if (!_radio.hasReceivedPacket()) return;
+
+    uint8_t capture[Radio::CAPTURE_LENGTH];
+    size_t length = 0;
+    float rssi = NAN;
+    FrisquetRadio::receivedFlag = false;
+    const int16_t result = _radio.readCapture(capture, length, rssi);
+    // Réarmer avant le décodage : la chaudière répond au satellite en quelques millisecondes.
+    const int16_t restart = _radio.startCapture();
+    if (restart != RADIOLIB_ERR_NONE) {
+        error("[DETECTION] Écoute interrompue : %d", restart);
+        endDetection(Detection::Idle);
+        return;
+    }
+    if (result != RADIOLIB_ERR_NONE) return;
+
+    const NetworkIdDetector::Candidate* found = _networkIdDetector.observe(capture, length, rssi);
+    if (!found) return;
+    info("[DETECTION] NetworkID trouvé, satellite 0x%02X, %s 0x%02X, %.1f dBm.", found->satellite,
+         BoilerIdentity::name(found->boiler), found->boiler, found->rssi);
+    endDetection(Detection::Found);
 }
