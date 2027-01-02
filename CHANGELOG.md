@@ -4,6 +4,9 @@
 
 ### Ajouts
 
+- Boost de chauffage limité à une heure par défaut, avec des préréglages de
+  30 minutes, 1 heure, 2 heures et 3 heures dans Home Assistant.
+
 - Bouton « Détecter en écoutant » à côté du NetworkID (cartes Heltec) : il le trouve dans
   les échanges d'un satellite déjà associé, sans association et sans rien émettre
   ([#116](https://github.com/FreedomNX/OpenFrisio/issues/116)).

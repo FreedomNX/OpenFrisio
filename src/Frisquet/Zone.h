@@ -219,6 +219,12 @@ class Zone {
         void actualiserDecouverte();
         void publierMode();
         void actualiserConsigne();
+        void actualiserBoost();
+        void arreterBoost();
+        uint16_t _boostMinutes = 0;
+        uint32_t _boostDebutMs = 0;
+        uint32_t _boostFin = 0;
+        bool _boostRestaure = false;
         bool _pilotageActif = false;
         bool _mqttPret = false;
         bool _mqttConnecte = false;

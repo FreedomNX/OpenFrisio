@@ -883,8 +883,14 @@ void verifierModesLocaux() {
     initialiser(z, Zone::SATELLITE_VIRTUEL);
     auto climat = lireJson(publications.at(decouverte));
     assert(climat["preset_modes"].is<JsonArray>());
-    for (auto mode : climat["preset_modes"].as<JsonArray>())
-        assert(!strstr(mode.as<const char*>(), "Dérogation"));
+    unsigned dureesBoost = 0;
+    for (auto mode : climat["preset_modes"].as<JsonArray>()) {
+        const auto nom = mode.as<const char*>();
+        assert(!strstr(nom, "Dérogation") && strcmp(nom, "Boost") != 0);
+        if (strncmp(nom, "Boost ", 6) == 0) ++dureesBoost;
+    }
+    assert(dureesBoost == 4);
+    assert(climat["preset_mode_value_template"] == "{{ 'None' if value == 'Boost' else value }}");
     assert(climat["mode_command_topic"] == "frisquet/z1/thermostat/set");
     const auto nombre = nombrePublications.at(decouverte);
     z.loop();
@@ -897,7 +903,7 @@ void verifierModesLocaux() {
     assert(z.getTemperatureConsigne() == 17 && publications.at("frisquet/z1/regime") == "Réduit");
     assert(z.appliquerPreset("Hors Gel") && z.getTemperatureConsigne() == 8);
     assert(z.appliquerPreset("Boost") && z.getNomMode() == "Boost");
-    assert(z.getTemperatureConsigne() == 22 && publications.at("frisquet/z1/mode") == "Boost");
+    assert(z.getTemperatureConsigne() == 22 && publications.at("frisquet/z1/mode") == "Boost 1 h");
     for (byte confort : {30, 28, 30}) {
         z.setTemperatureConfort(confort);
         assert(z.appliquerPreset("Boost") && z.getTemperatureConsigne() == 30);
@@ -917,6 +923,56 @@ void verifierModesLocaux() {
     for (const char* cle : {"mode_command_topic", "temperature_command_topic", "preset_mode_command_topic",
                             "preset_modes", "preset_mode_state_topic"})
         assert(climat[cle].isNull());
+}
+
+void verifierBoostTemporise() {
+    Banc banc;
+    banc.mqtt.begin(MqttManager::Options{});
+    Zone& z = banc.z1;
+    initialiser(z, Zone::SATELLITE_VIRTUEL);
+    struct Preset { const char* nom; uint32_t minutes; };
+    for (Preset preset : {Preset{"Boost 30 min", 30}, {"Boost 1 h", 60}, {"Boost 2 h", 120}, {"Boost 3 h", 180}}) {
+        assert(z.appliquerPreset(preset.nom));
+        assert(publications.at("frisquet/z1/mode") == preset.nom);
+        tempsMs += preset.minutes * 60000 - 1;
+        z.loop();
+        assert(z.boostActif());
+        ++tempsMs;
+        z.loop();
+        assert(!z.boostActif() && z.getMode() == Zone::CONFORT && z.getTemperatureConsigne() == 20);
+    }
+    // Le switch MQTT conserve son interface historique et applique une heure.
+    char boostTopic[] = "frisquet/z1/boost/set";
+    byte on[] = {'O', 'N'};
+    receptionMqtt(boostTopic, on, sizeof(on));
+    assert(z.boostActif());
+    tempsMs += 3599999;
+    z.loop();
+    assert(z.boostActif());
+    ++tempsMs;
+    z.loop();
+    assert(!z.boostActif());
+
+    setTime(12, 0, 0, 25, 10, 26);
+    assert(z.appliquerPreset("Boost 30 min"));
+    Zone restauree(ID_ZONE_1, banc.mqtt);
+    restauree.setSource(Zone::SATELLITE_VIRTUEL);
+    restauree.setPilotageActif(true);
+    restauree.begin();
+    heureChaudiere += 1799;
+    restauree.loop();
+    assert(restauree.boostActif());
+    ++heureChaudiere;
+    restauree.loop();
+    assert(!restauree.boostActif());
+
+    // Avec Connect, l'expiration remplace un ordre Boost encore en attente.
+    initialiser(banc.z2, Zone::CONNECT);
+    assert(banc.z2.appliquerPreset("Boost 30 min"));
+    assert(banc.z2.enAttente() && (banc.z2.demande().options & 0x40));
+    tempsMs += 1800000;
+    banc.z2.loop();
+    assert(banc.z2.enAttente() && !(banc.z2.demande().options & 0x40));
 }
 
 void verifierDerogationApresRedemarrage() {
@@ -1024,7 +1080,7 @@ void verifierAccuses() {
         assert(z.appliquerPreset(preset) && z.enAttente() && z.getMode() == precedent);
         auto accuse = envoyerEtPreparerAccuse(banc);
         assert(banc.connect.onReceive(accuse.data(), accuse.size()));
-        assert(!z.enAttente() && publications.at("frisquet/z1/mode") == preset);
+        assert(!z.enAttente() && publications.at("frisquet/z1/mode") == (String(preset) == "Boost" ? "Boost 1 h" : preset));
     }
     assert(z.appliquerConsigne(21) && z.getTemperatureConsigne() == 20);
     auto accuse = envoyerEtPreparerAccuse(banc);
@@ -1636,7 +1692,7 @@ void verifierPilotagePhysiqueEtPortail() {
     assert(physique.appliquerPreset("Boost"));
     assert(publications.at("frisquet/z1/mode") == "Dérogation Réduit");
     physique.confirmerMode();
-    assert(publications.at("frisquet/z1/mode") == "Boost");
+    assert(publications.at("frisquet/z1/mode") == "Boost 1 h");
 
     auto raison = [&](Zone& zone, bool active) {
         return programmationReadOnlyReason(banc.config, banc.connect, zone, active);
@@ -1716,6 +1772,7 @@ int main(int argc, char** argv) {
     verifierCreneaux();
     verifierOptions();
     verifierModesLocaux();
+    verifierBoostTemporise();
     verifierDerogationApresRedemarrage();
     verifierAccuses();
     verifierModeInconnuAccuse();

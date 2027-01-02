@@ -13,12 +13,24 @@ constexpr uint32_t finConfirmation = dureeEmission + 5;
 constexpr uint32_t attenteHorloge = 610000;
 uint64_t dernierOrdreCommande = 0;
 
-String nomPreset(Zone::MODE_ZONE mode, byte options) {
+// Un Boost observé sur le satellite peut avoir une durée inconnue.
+constexpr char presetValide[] = "{{ 'None' if value == 'Boost' else value }}";
+
+String nomPreset(Zone::MODE_ZONE mode, byte options, uint16_t boostMinutes = 0) {
     if(mode == Zone::MODE_ZONE::AUTO) {
         if(options & 0x02) return (options & 0x01) ? "Dérogation Confort" : "Dérogation Réduit";
         return "Auto";
     }
-    if(mode == Zone::MODE_ZONE::CONFORT) return (options & 0x40) ? "Boost" : "Confort";
+    if(mode == Zone::MODE_ZONE::CONFORT) {
+        if(!(options & 0x40)) return "Confort";
+        switch(boostMinutes) {
+            case 30: return "Boost 30 min";
+            case 60: return "Boost 1 h";
+            case 120: return "Boost 2 h";
+            case 180: return "Boost 3 h";
+            default: return "Boost";
+        }
+    }
     if(mode == Zone::MODE_ZONE::REDUIT) return "Réduit";
     if(mode == Zone::MODE_ZONE::HORS_GEL) return "Hors Gel";
     return "None";
@@ -67,6 +79,9 @@ void Zone::loadConfig() {
     }
 
     _derogationFin = _preferences.getUInt("derogFin", 0);
+    _boostMinutes = _preferences.getUShort("boostMinutes", 0);
+    _boostFin = _preferences.getUInt("boostFin", 0);
+    _boostRestaure = _boostMinutes != 0;
     _preferences.end();
     if(boostActif()) actualiserConsigne();
     if(migrerProgramme) saveConfig();
@@ -86,6 +101,8 @@ void Zone::saveConfig() {
     _preferences.putFloat("tempAmbiante", getTemperatureAmbiante());
     _preferences.putFloat("tempConsigne", getTemperatureConsigne());
     _preferences.putUInt("derogFin", _derogationFin);
+    _preferences.putUShort("boostMinutes", _boostMinutes);
+    _preferences.putUInt("boostFin", _boostFin);
 
     if(enAttente() || nonConfirmee()) {
         if(_preferences.putBytes("demandeV1", &_demande, sizeof(_demande)) == sizeof(_demande)) {
@@ -114,7 +131,8 @@ void Zone::begin() {
     _mqttEntities.mode.commandTopic = MqttTopic(MqttManager::compose({device->baseTopic,"z" + String(getNumeroZone()),"mode","set"}), 0, true);
     _mqttEntities.mode.set("icon", "mdi:tune-variant");
     _mqttEntities.mode.set("entity_category", "config");
-    _mqttEntities.mode.setRaw("options", R"(["Auto","Dérogation Confort","Dérogation Réduit","Confort","Réduit","Hors Gel","Boost"])");
+    _mqttEntities.mode.set("value_template", presetValide);
+    _mqttEntities.mode.setRaw("options", R"(["Auto","Dérogation Confort","Dérogation Réduit","Confort","Réduit","Hors Gel","Boost 30 min","Boost 1 h","Boost 2 h","Boost 3 h"])");
     mqtt().registerEntity(*device, _mqttEntities.mode, true);
     mqtt().onCommand(_mqttEntities.mode, [&](const String& payload){
         appliquerPreset(payload);
@@ -313,11 +331,7 @@ void Zone::begin() {
         if(payload.equalsIgnoreCase("ON")) {
             appliquerPreset("Boost");
         } else if(payload.equalsIgnoreCase("OFF")) {
-            modifier(Objet::Mode, [&]() {
-                desactiverBoost();
-                actualiserConsigne();
-                return true;
-            });
+            arreterBoost();
         }
     });
 
@@ -338,6 +352,7 @@ void Zone::begin() {
     _mqttEntities.thermostat.set("preset_mode_command_topic", MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone()),"mode","set"}));
     _mqttEntities.preset.stateTopic = MqttTopic(MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone()), "thermostat", "preset"}));
     _mqttEntities.thermostat.set("preset_mode_state_topic", _mqttEntities.preset.stateTopic.full);
+    _mqttEntities.thermostat.set("preset_mode_value_template", presetValide);
     _mqttEntities.preset.id = "modeActifZ" + String(getNumeroZone());
     _mqttEntities.preset.name = "Mode actif Z" + String(getNumeroZone());
     _mqttEntities.preset.component = "sensor";
@@ -345,7 +360,7 @@ void Zone::begin() {
     _mqttEntities.thermostat.set("current_temperature_topic", MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone()),"temperatureAmbiante"}));
     _mqttEntities.thermostat.set("temperature_command_topic", MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone()),"temperatureConsigne", "set"}));
     _mqttEntities.thermostat.set("temperature_state_topic", MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone()),"temperatureConsigne"}));
-    _mqttEntities.thermostat.setRaw("preset_modes", R"(["Auto","Dérogation Confort","Dérogation Réduit","Confort","Réduit","Hors Gel","Boost"])");
+    _mqttEntities.thermostat.setRaw("preset_modes", R"(["Auto","Dérogation Confort","Dérogation Réduit","Confort","Réduit","Hors Gel","Boost 30 min","Boost 1 h","Boost 2 h","Boost 3 h"])");
     _mqttEntities.thermostat.set("optimistic", false);
     mqtt().registerEntity(*device, _mqttEntities.thermostat, false);
     const MqttTopic hvacCommand(MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone()), "thermostat", "set"}));
@@ -696,7 +711,11 @@ bool Zone::definirPreset(const String& preset) {
     const bool autoMode = preset.equalsIgnoreCase("Auto");
     const bool derogConfort = preset.equalsIgnoreCase("Dérogation Confort");
     const bool derogReduit = preset.equalsIgnoreCase("Dérogation Réduit");
-    const bool boost = preset.equalsIgnoreCase("Boost");
+    uint16_t boostMinutes = 0;
+    if(preset.equalsIgnoreCase("Boost") || preset.equalsIgnoreCase("Boost 1 h")) boostMinutes = 60;
+    else if(preset.equalsIgnoreCase("Boost 30 min")) boostMinutes = 30;
+    else if(preset.equalsIgnoreCase("Boost 2 h")) boostMinutes = 120;
+    else if(preset.equalsIgnoreCase("Boost 3 h")) boostMinutes = 180;
     const bool derogation = derogConfort || derogReduit;
     if(autoMode || derogation) {
         if(programmeLocal() && (!regimeProgramme(confort, &fin) || (derogation && !fin))) {
@@ -706,7 +725,7 @@ bool Zone::definirPreset(const String& preset) {
         if(!programmeLocal()) regimeProgramme(confort);
         if(derogation) confort = derogConfort;
         cible = MODE_ZONE::AUTO;
-    } else if(preset.equalsIgnoreCase("Confort") || preset.equalsIgnoreCase("Confort permanent") || boost) {
+    } else if(preset.equalsIgnoreCase("Confort") || preset.equalsIgnoreCase("Confort permanent") || boostMinutes) {
         cible = MODE_ZONE::CONFORT;
     } else if(preset.equalsIgnoreCase("Réduit") || preset.equalsIgnoreCase("Réduit permanent")) {
         cible = MODE_ZONE::REDUIT;
@@ -717,17 +736,56 @@ bool Zone::definirPreset(const String& preset) {
     }
     const float temperature = cible == MODE_ZONE::HORS_GEL ? getTemperatureHorsGel()
         : (cible == MODE_ZONE::CONFORT || (cible == MODE_ZONE::AUTO && confort)) ? getTemperatureConfort() : getTemperatureReduit();
-    if(!isfinite(temperature) || (boost && !isfinite(getTemperatureBoost()))) return false;
+    if(!isfinite(temperature) || (boostMinutes && !isfinite(getTemperatureBoost()))) return false;
     setMode(cible, confort, derogation);
     _derogationFin = derogation && programmeLocal() ? fin : 0;
     desactiverBoost();
-    if(boost) activerBoost();
+    _boostMinutes = boostMinutes;
+    _boostDebutMs = millis();
+    _boostFin = 0;
+    _boostRestaure = false;
+    if(boostMinutes) {
+        activerBoost();
+        if(timeStatus() != timeNotSet) _boostFin = static_cast<uint32_t>(::now()) + boostMinutes * 60UL;
+    }
     actualiserConsigne();
     return true;
 }
 
+void Zone::arreterBoost() {
+    modifier(Objet::Mode, [&]() {
+        _boostMinutes = 0;
+        _boostFin = 0;
+        _boostRestaure = false;
+        desactiverBoost();
+        actualiserConsigne();
+        return true;
+    });
+}
+
+void Zone::actualiserBoost() {
+    if(!_boostMinutes || !pilotageDisponible()) return;
+    if(_boostRestaure) {
+        // Sans heure valide après un redémarrage, ne pas prolonger un Boost déjà engagé.
+        if(_boostFin && timeStatus() != timeNotSet && static_cast<uint32_t>(::now()) < _boostFin) return;
+    } else if(millis() - _boostDebutMs < _boostMinutes * 60000UL) {
+        return;
+    }
+    // Une commande sans accusé peut avoir atteint le satellite.
+    const bool boostDemande = (enAttente() || nonConfirmee()) && (demande().options & 0x40);
+    if(boostActif() || boostDemande) {
+        arreterBoost();
+    } else {
+        _boostMinutes = 0;
+        _boostFin = 0;
+        _boostRestaure = false;
+        saveConfig();
+    }
+}
+
 void Zone::loop() {
     actualiserLivraison();
+    actualiserBoost();
     if(enAttente() && millis() - _dernierSuivi >= 5000 && mqtt().connected()) {
         _dernierSuivi = millis();
         mqtt().publishState(_mqttEntities.suivi, suiviJson());
@@ -764,8 +822,10 @@ void Zone::publierMode() {
     if(_source == SOURCE::SATELLITE_VIRTUEL && mode == MODE_ZONE::AUTO && !programmeDisponible()) mode = MODE_ZONE::INCONNU;
     const byte options = _source == SOURCE::SATELLITE_VIRTUEL ? _reglages.options : _optionsObservees;
     mqtt().publishState(_mqttEntities.thermostat, mode == MODE_ZONE::INCONNU ? "None" : mode == MODE_ZONE::AUTO ? "auto" : "heat");
-    mqtt().publishState(_mqttEntities.preset, nomPreset(mode, options));
-    if(mode != MODE_ZONE::INCONNU) mqtt().publishState(_mqttEntities.mode, nomPreset(mode, options));
+    const uint16_t boostMinutes = enAttente() || nonConfirmee() ? 0 : _boostMinutes;
+    const String preset = nomPreset(mode, options, boostMinutes);
+    mqtt().publishState(_mqttEntities.preset, preset);
+    if(mode != MODE_ZONE::INCONNU) mqtt().publishState(_mqttEntities.mode, preset);
     mqtt().publishState(_mqttEntities.regime, nomRegime(mode, options));
     mqtt().publishState(_mqttEntities.boost, (options & 0x40) ? "ON" : "OFF");
 }
@@ -783,13 +843,14 @@ void Zone::actualiserDecouverte() {
     // En lecture seule, conserver tous les états observables.
     if(!pilotageDisponible() || (capacites & 2)) presets += "\"Auto\",";
     if(!pilotageDisponible() || (capacites & 4)) presets += "\"Dérogation Confort\",\"Dérogation Réduit\",";
-    presets += "\"Confort\",\"Réduit\",\"Hors Gel\",\"Boost\"]";
+    presets += "\"Confort\",\"Réduit\",\"Hors Gel\",\"Boost 30 min\",\"Boost 1 h\",\"Boost 2 h\",\"Boost 3 h\"]";
     _mqttEntities.mode.setRaw("options", presets);
 
     auto* device = mqtt().getDevice("openFrisio");
     const String root = MqttManager::compose({device->baseTopic, "z" + String(getNumeroZone())});
     _mqttEntities.thermostat.extraFields.erase("preset_mode_command_topic");
     _mqttEntities.thermostat.extraFields.erase("preset_mode_state_topic");
+    _mqttEntities.thermostat.extraFields.erase("preset_mode_value_template");
     _mqttEntities.thermostat.extraFields.erase("preset_modes");
     _mqttEntities.thermostat.extraFields.erase("temperature_command_topic");
     _mqttEntities.thermostat.extraFields.erase("mode_command_topic");
@@ -798,6 +859,7 @@ void Zone::actualiserDecouverte() {
         // En écoute, le capteur Mode actif conserve l'affichage détaillé.
         _mqttEntities.thermostat.setRaw("preset_modes", presets);
         _mqttEntities.thermostat.set("preset_mode_state_topic", _mqttEntities.preset.stateTopic.full);
+        _mqttEntities.thermostat.set("preset_mode_value_template", presetValide);
         _mqttEntities.thermostat.set("preset_mode_command_topic", root + "/mode/set");
         _mqttEntities.thermostat.set("temperature_command_topic", root + "/temperatureConsigne/set");
         _mqttEntities.thermostat.set("mode_command_topic", root + "/thermostat/set");
